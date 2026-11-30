@@ -1,0 +1,230 @@
+{
+ "schema": "verkable.automation-report/1",
+ "space": "example-space",
+ "generated_at": "2026-11-14T21:06:39Z",
+ "window": {
+  "from": "2026-11-14T18:01:53Z",
+  "to": "2026-11-14T21:06:39Z"
+ },
+ "previous": "tenants/example-space/automation-reports/2026/11/14/1801Z.json",
+ "headline": {
+  "published": 1,
+  "submitted": 0,
+  "decisions": 12,
+  "decided_by_automation": 9,
+  "decided_by_human": 3,
+  "pending_human_added": 5,
+  "pending_human_resolved": 3,
+  "pending_human_total": 45,
+  "automation_queue": 2,
+  "errors": 2,
+  "held_by_backpressure": 0
+ },
+ "published": [
+  {
+   "title": "Item 008",
+   "run": "20261114-181916-approve-cf2426",
+   "at": "2026-11-14T18:31:25Z",
+   "decided_by": "judge",
+   "issue": 1644,
+   "identifier": "item-008",
+   "url": "https://example.test/items/item-008"
+  }
+ ],
+ "submitted": [],
+ "decisions": {
+  "by_decider": {
+   "autopilot": {
+    "approve": 2
+   },
+   "human": {
+    "revise": 2,
+    "approve": 1
+   },
+   "judge": {
+    "revise": 3,
+    "approve": 4
+   }
+  },
+  "by_workflow": {
+   "approve": {
+    "approve": 1
+   },
+   "cleanup": {
+    "approve": 1
+   },
+   "image": {
+    "revise": 2
+   },
+   "image-upload": {
+    "revise": 3,
+    "approve": 3
+   },
+   "practicality": {
+    "approve": 1
+   },
+   "respond": {
+    "approve": 1
+   }
+  }
+ },
+ "judge": {
+  "approve": 4,
+  "revise": 3,
+  "stop": 4,
+  "with_polish": 2,
+  "stops": [
+   {
+    "issue": 1629,
+    "run": "20261114-172453-approve-7357bd",
+    "workflow": "approve",
+    "subject": "R430DBB",
+    "reasons": [
+     "synthetic finding 04fb91",
+     "synthetic finding 7dd93e",
+     "synthetic finding c9fc7e"
+    ]
+   },
+   {
+    "issue": 1630,
+    "run": "20261114-172824-approve-128e1b",
+    "workflow": "approve",
+    "subject": "RE01E4C",
+    "reasons": [
+     "synthetic finding 84fc38",
+     "synthetic finding 76bb71",
+     "synthetic finding fccbcb"
+    ]
+   },
+   {
+    "issue": 1651,
+    "run": "20261114-185724-media-upload-d62074",
+    "workflow": "media-upload",
+    "subject": "R0C96C5",
+    "reasons": [
+     "synthetic finding ef2697",
+     "synthetic finding 65c293",
+     "synthetic finding 4bb8f5"
+    ]
+   },
+   {
+    "issue": 1653,
+    "run": "20261114-185846-media-f98b92",
+    "workflow": "media",
+    "subject": "RCB0082",
+    "reasons": [
+     "synthetic finding f80b22",
+     "synthetic finding 35dfbd"
+    ]
+   }
+  ]
+ },
+ "pending_human": {
+  "added": [
+   {
+    "issue": 1629,
+    "run": "20261114-172453-approve-7357bd",
+    "workflow": "approve",
+    "title": "approve: Item 028 (20261114)",
+    "reason": "judge stopped: synthetic finding 2c7b2c",
+    "waiting_since": "2026-11-14T17:25:42Z"
+   },
+   {
+    "issue": 1630,
+    "run": "20261114-172824-approve-128e1b",
+    "workflow": "approve",
+    "title": "approve: Item 026 (20261114)",
+    "reason": "judge stopped: synthetic finding ad211c",
+    "waiting_since": "2026-11-14T17:29:24Z"
+   },
+   {
+    "issue": 1646,
+    "run": "20261114-183201-enrich-ef2afd",
+    "workflow": "enrich",
+    "title": "example-space: enrich waiting (20261114-183201-enrich-ef2afd)",
+    "reason": "automation flagged: synthetic finding 54457a",
+    "waiting_since": "2026-11-14T18:32:22Z"
+   },
+   {
+    "issue": 1651,
+    "run": "20261114-185724-media-upload-d62074",
+    "workflow": "media-upload",
+    "title": "example-space: media-upload waiting (20261114-185724-media-upload-d62074)",
+    "reason": "judge stopped: synthetic finding 3573b1",
+    "waiting_since": "2026-11-14T18:57:37Z"
+   },
+   {
+    "issue": 1653,
+    "run": "20261114-185846-media-f98b92",
+    "workflow": "media",
+    "title": "example-space: media waiting (20261114-185846-media-f98b92)",
+    "reason": "judge stopped: synthetic finding e91003",
+    "waiting_since": "2026-11-14T19:10:08Z"
+   }
+  ],
+  "resolved": [
+   {
+    "issue": 1313,
+    "run": "20261113-082832-media-upload-71103c",
+    "workflow": "media-upload",
+    "title": "example-space: media-upload waiting (20261113-082832-media-upload-71103c)",
+    "resolution": {
+     "verdict": "approve",
+     "decided_by": "human",
+     "at": "2026-11-14T18:49:53Z"
+    }
+   },
+   {
+    "issue": 1362,
+    "run": "20261113-101933-media-upload-4aa88d",
+    "workflow": "media-upload",
+    "title": "example-space: media-upload waiting (20261113-101933-media-upload-4aa88d)",
+    "resolution": {
+     "verdict": "revise",
+     "decided_by": "human",
+     "at": "2026-11-14T18:49:33Z"
+    }
+   },
+   {
+    "issue": 1444,
+    "run": "20261113-160500-media-upload-22a97d",
+    "workflow": "media-upload",
+    "title": "example-space: media-upload waiting (20261113-160500-media-upload-22a97d)",
+    "resolution": {
+     "verdict": "revise",
+     "decided_by": "human",
+     "at": "2026-11-14T18:49:13Z"
+    }
+   }
+  ],
+  "unchanged": 40,
+  "total": 45,
+  "oldest": {
+   "issue": 1236,
+   "waiting_since": "2026-11-13T06:14:59Z",
+   "age_hours": 38.9
+  }
+ },
+ "automation_queue": {
+  "total": 2,
+  "by_workflow": {
+   "cost_class": 1,
+   "respond": 1
+  },
+  "change": -4
+ },
+ "errors": [
+  {
+   "at": "2026-11-14T18:28:24Z",
+   "text": "synthetic finding 6e2250"
+  },
+  {
+   "at": "2026-11-14T18:33:10Z",
+   "text": "synthetic finding cd1d25"
+  }
+ ],
+ "backpressure": {
+  "passes_throttled": 0,
+  "last": null
+ }
+}

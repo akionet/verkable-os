@@ -1,10 +1,8 @@
 # DESIGN-KYC-001 — Client onboarding and KYC screening
 
-The reference workflow for the open-source `navigator-orchestrator`. It replaces
-the recipe/editorial scenario, which was specific to a private product and is not
-being carried across.
+The reference workflow for the open-source `navigator-orchestrator`.
 
-KYC is a better reference case than recipes for the same reason it is harder: the
+KYC is a good reference case because it is hard: the
 source material is messy free text, most of the decisions are *rules* rather than
 judgement, and the two places judgement is genuinely needed are exactly the two
 places a human wants a say. That makes it a natural demonstration of the engine's

@@ -65,6 +65,20 @@ grep -rIn -E -f ../scrub-denylist.txt . \
 At the time of the initial commit this matched nothing in either repository,
 with the sole exception of this file before it was redacted.
 
+## Scrub regression, found and fixed 2026-11-30
+
+The initial commit matched nothing. A later commit (`OBS-001 B1`) reintroduced
+the originating tenant and organisation names in observe tests, a schema field
+description, and four report fixtures that were real operational output from the
+origin — titles, URLs, run ids and reviewer free text. They are replaced by
+synthetic, structure-preserving fixtures, and `tests/test_scrub.py` now runs
+the denylist check on every `make check`, with the terms stored as salted
+digests rather than text.
+
+**The fix is forward-only.** The earlier commits remain in this repository's
+history. Removing them needs a history rewrite and force-push, or recreating the
+repository; either way, copies already cloned are out of reach.
+
 ## Known gaps
 
 **Two SDK test files were dropped rather than ported.** `test_event_log.py` and

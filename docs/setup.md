@@ -24,7 +24,7 @@ uv --version
 ## 2. Clone
 
 ```bash
-git clone https://github.com/akionet/navigator-orchestrator-api.git
+git clone https://github.com/<your-org>/navigator-orchestrator-api.git
 cd navigator-orchestrator-api
 ```
 

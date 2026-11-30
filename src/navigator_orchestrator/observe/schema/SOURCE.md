@@ -1,5 +1,6 @@
 # Source
 
-Vendored from akionet/vault `platforms/verkable/epics/MON-001/automation-report.v1.schema.json` on 2026-11-15.
+Vendored from the upstream automation-report producer on 2026-11-15, with the
+example tenant slug in one field description neutralised on 2026-11-30.
 
-SHA256: `0d0a57f67a345b0c796e6f010db01b7bdb7935997999eae2f508e2fd745b1adb`. Update the contract explicitly when the producer changes.
+SHA256: `2d14792237812e40df75cda7d32ae8aa8c4695ffa063c882f9db4e14852ca4d1`. Update the contract explicitly when the producer changes.

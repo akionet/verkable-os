@@ -8,7 +8,7 @@
                "decisions", "judge", "pending_human", "automation_queue", "errors"],
   "properties": {
     "schema": {"const": "verkable.automation-report/1"},
-    "space": {"type": "string", "description": "Vault space (tenant) slug, e.g. cuisinesavvy."},
+    "space": {"type": "string", "description": "Vault space (tenant) slug, e.g. example-space."},
     "generated_at": {"$ref": "#/$defs/ts"},
     "window": {
       "type": "object", "required": ["from", "to"],

@@ -55,14 +55,14 @@ def forbidden(observed: dict[str, Any]) -> None:
     client = make_client(observed["root"], Principal(subject="stranger"))
     suffixes = [
         "/spaces",
-        "/spaces/cuisinesavvy/reports",
-        "/spaces/cuisinesavvy/reports/missing",
-        "/spaces/cuisinesavvy/pending",
-        "/spaces/cuisinesavvy/trends",
+        "/spaces/example-space/reports",
+        "/spaces/example-space/reports/missing",
+        "/spaces/example-space/pending",
+        "/spaces/example-space/trends",
     ]
     observed["statuses"] = [
         (
-            client.get("/v1/orgs/akionet" + p).status_code,
+            client.get("/v1/orgs/example-org" + p).status_code,
             client.get("/v1/orgs/missing" + p).status_code,
         )
         for p in suffixes

@@ -22,9 +22,9 @@ from navigator_orchestrator.observe.sources import VaultReportSource
 from navigator_orchestrator.observe.tenancy import ConfigTenantAccess, ObserveConfig, SourceConfig
 from navigator_orchestrator.store import Principal
 
-PREFIX = "tenants/cuisinesavvy/automation-reports"
+PREFIX = "tenants/example-space/automation-reports"
 FIXTURES = Path(__file__).parent / "fixtures/observe"
-BASE = "/v1/orgs/akionet/spaces/cuisinesavvy"
+BASE = "/v1/orgs/example-org/spaces/example-space"
 READER = Principal(subject="reader", issuer="tests", scopes=frozenset({"observe:read"}))
 
 
@@ -32,13 +32,13 @@ def make_client(root: Path, principal: Principal = READER) -> TestClient:
     config = ObserveConfig.model_validate(
         {
             "orgs": {
-                "akionet": {
+                "example-org": {
                     "allow": [{"issuer": "tests", "subject": "reader"}],
                     "spaces": {
-                        "cuisinesavvy": {
+                        "example-space": {
                             "path": str(root),
                             "source": PREFIX,
-                            "issues_repo": "akionet/vault",
+                            "issues_repo": "example-org/reports",
                         }
                     },
                 }
@@ -48,9 +48,9 @@ def make_client(root: Path, principal: Principal = READER) -> TestClient:
     app = FastAPI()
     app.state.context = SimpleNamespace(principal_provider=lambda _request: principal)
     app.add_exception_handler(ObserveFault, fault_response)
-    source = VaultReportSource(config.orgs["akionet"].spaces["cuisinesavvy"])
+    source = VaultReportSource(config.orgs["example-org"].spaces["example-space"])
     app.include_router(
-        create_router(ConfigTenantAccess(config), {("akionet", "cuisinesavvy"): source})
+        create_router(ConfigTenantAccess(config), {("example-org", "example-space"): source})
     )
     return TestClient(app)
 
@@ -68,8 +68,8 @@ def entries(root: Path) -> list[dict]:
 def test_reports_filter_page_trend_and_etag(report_root: Path) -> None:
     """@OBS-001-B1-01 newest-first index, stable cursor and conditional reads."""
     with make_client(report_root) as client:
-        assert client.get("/v1/orgs").json()["items"][0]["id"] == "akionet"
-        assert client.get("/v1/orgs/akionet/spaces").json()["items"][0]["latest_report_at"]
+        assert client.get("/v1/orgs").json()["items"][0]["id"] == "example-org"
+        assert client.get("/v1/orgs/example-org/spaces").json()["items"][0]["latest_report_at"]
         first = client.get(BASE + "/reports", params={"limit": 2})
         assert first.status_code == 200
         page = first.json()
@@ -126,12 +126,12 @@ def test_forbidden_org_is_indistinguishable_from_unknown(
         assert client.get("/v1/orgs").json() == {"items": []}
         for suffix in [
             "/spaces",
-            "/spaces/cuisinesavvy/reports",
-            "/spaces/cuisinesavvy/reports/2026-11-15T0012Z",
-            "/spaces/cuisinesavvy/pending",
-            "/spaces/cuisinesavvy/trends",
+            "/spaces/example-space/reports",
+            "/spaces/example-space/reports/2026-11-15T0012Z",
+            "/spaces/example-space/pending",
+            "/spaces/example-space/trends",
         ]:
-            assert client.get("/v1/orgs/akionet" + suffix).status_code == 404
+            assert client.get("/v1/orgs/example-org" + suffix).status_code == 404
             assert client.get("/v1/orgs/unknown" + suffix).status_code == 404
 
 
@@ -163,7 +163,7 @@ def test_pending_checkpoint_replay(report_root: Path) -> None:
         assert all(item["issue"] not in resolved_ids for item in items)
         assert all(
             item["age_hours"] >= 0
-            and item["issue_url"].startswith("https://github.com/akionet/vault/issues/")
+            and item["issue_url"].startswith("https://github.com/example-org/reports/issues/")
             for item in items
         )
 
@@ -263,12 +263,12 @@ def test_composition_opt_in_and_header_principal_scope(report_root: Path) -> Non
     ordinary = build_app(settings, llm=FakeChatModel())
     assert "/v1/orgs" not in ordinary.openapi()["paths"]
     manifest = report_root / "navigator-orchestrator.toml"
-    manifest.write_text("""[observe.orgs.akionet]
+    manifest.write_text("""[observe.orgs.example-org]
 allow = [{issuer = "header", subject = "reader"}]
-[observe.orgs.akionet.spaces.cuisinesavvy]
+[observe.orgs.example-org.spaces.example-space]
 path = "."
-source = "tenants/cuisinesavvy/automation-reports"
-issues_repo = "akionet/vault"
+source = "tenants/example-space/automation-reports"
+issues_repo = "example-org/reports"
 """)
     settings.observe_manifest = manifest
     with TestClient(build_app(settings, llm=FakeChatModel())) as client:
