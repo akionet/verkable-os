@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verkable.dev/schemas/ace-playbook.v1.schema.json",
+  "title": "verkable.ace-playbook/1",
+  "description": "A versioned playbook of optional context, learnt offline from human corrections. Each rule applies to the cases its scope matches.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "workflow", "task", "version", "scopes", "rules"],
+  "properties": {
+    "schema": {"const": "verkable.ace-playbook/1"},
+    "workflow": {"$ref": "#/$defs/slug"},
+    "task": {"$ref": "#/$defs/slug"},
+    "version": {"type": "integer", "minimum": 0},
+    "promoted_from_run": {"type": ["string", "null"]},
+    "select": {
+      "description": "Default selection budgets; the caller may lower them.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_rules": {"type": "integer", "minimum": 1},
+        "max_chars": {"type": "integer", "minimum": 1}
+      }
+    },
+    "scopes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/scope"}
+    },
+    "rules": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/rule"}
+    }
+  },
+  "$defs": {
+    "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {"$ref": "#/$defs/slug"},
+        "parent": {"$ref": "#/$defs/slug"},
+        "when": {"$ref": "#/$defs/predicate"},
+        "description": {"type": "string"},
+        "status": {"enum": ["candidate", "active"], "default": "active"}
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "scope_id", "kind", "text", "status"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+        "scope_id": {"$ref": "#/$defs/slug"},
+        "kind": {"enum": ["prefer", "avoid", "check", "context"]},
+        "text": {"type": "string", "minLength": 1},
+        "reason": {"type": "string"},
+        "status": {"enum": ["candidate", "active", "retired"]},
+        "helpful": {"type": "integer", "minimum": 0, "default": 0},
+        "harmful": {"type": "integer", "minimum": 0, "default": 0},
+        "evidence": {"type": "array", "items": {"type": "string"}},
+        "added_in": {"type": "integer", "minimum": 0},
+        "updated_in": {"type": "integer", "minimum": 0},
+        "retired_in": {"type": "integer", "minimum": 0},
+        "retired_reason": {"type": "string"}
+      }
+    },
+    "scalar": {"type": ["string", "number", "boolean"]},
+    "predicate": {
+      "description": "Data, never code. all/any/not combine; any other key is a fact name whose value is a scalar (equality) or a test object.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "all": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/predicate"}},
+        "any": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/predicate"}},
+        "not": {"$ref": "#/$defs/predicate"}
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {"$ref": "#/$defs/scalar"},
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": {
+              "eq": {"$ref": "#/$defs/scalar"},
+              "in": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/scalar"}},
+              "contains": {"$ref": "#/$defs/scalar"}
+            }
+          }
+        ]
+      }
+    }
+  }
+}
