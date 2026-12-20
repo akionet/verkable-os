@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 SCHEMA_ID = "verkable.ace-playbook/1"
 ROOT_SCOPE = "global"
@@ -112,7 +112,7 @@ def load_playbook(path: Path) -> Playbook:
 def parse_playbook(data: Any) -> Playbook:
     """Validate a decoded playbook; raise `PlaybookError` on the first failure."""
     validator = Draft202012Validator(schema())
-    errors = sorted(validator.iter_errors(data), key=lambda e: (list(e.absolute_path), e.message))
+    errors = sorted(validator.iter_errors(data), key=_error_order)
     if errors:
         first = errors[0]
         raise PlaybookError(first.message, first.json_path)
@@ -131,6 +131,12 @@ def parse_playbook(data: Any) -> Playbook:
         promoted_from_run=data.get("promoted_from_run"),
         raw=data,
     )
+
+
+def _error_order(error: ValidationError) -> tuple[tuple[tuple[int, int, str], ...], str]:
+    """Report the earliest failure first, comparing indices as numbers."""
+    parts = tuple((0, p, "") if isinstance(p, int) else (1, 0, str(p)) for p in error.absolute_path)
+    return parts, error.message
 
 
 def _scopes(raw: list[dict[str, Any]]) -> dict[str, Scope]:

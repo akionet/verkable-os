@@ -161,6 +161,39 @@ def test_matched_scopes_follow_the_parent_chain(facts: dict[str, Any], scopes: l
     assert matched_scopes(load_playbook(FIXTURE), facts) == scopes
 
 
+@pytest.mark.parametrize(
+    ("predicate", "facts"),
+    [
+        ({"severity": {"in": ["high"]}}, {"severity": ["high"]}),
+        ({"severity": {"in": ["high"]}}, {"severity": {"level": "high"}}),
+        ({"area": "billing"}, {"area": {"name": "billing"}}),
+        ({"tags": {"contains": "x"}}, {"tags": [{"x": 1}, ["x"]]}),
+        ({"paid": True}, {"paid": 1}),
+        ({"seats": 1}, {"seats": True}),
+        ({"plan": {"in": [1, "pro"]}}, {"plan": True}),
+    ],
+)
+def test_odd_facts_fail_the_test_and_never_raise(predicate: Any, facts: dict[str, Any]) -> None:
+    assert matches(predicate, facts) is False
+
+
+def test_the_selection_module_is_not_shadowed() -> None:
+    import importlib  # noqa: PLC0415
+
+    module = importlib.import_module("navigator_orchestrator.ace.selection")
+    assert callable(module.select)
+
+
+def test_several_shape_errors_report_the_earliest(raw: dict[str, Any]) -> None:
+    for index in (2, 10):
+        while len(raw["rules"]) <= index:
+            raw["rules"].append({**raw["rules"][0], "id": f"X-{len(raw['rules'])}"})
+        raw["rules"][index]["kind"] = "maybe"
+    with pytest.raises(PlaybookError) as caught:
+        parse_playbook(raw)
+    assert caught.value.path == "$.rules[2].kind"
+
+
 # --- selection --------------------------------------------------------------
 
 

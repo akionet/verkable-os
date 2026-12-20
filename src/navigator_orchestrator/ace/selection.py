@@ -45,28 +45,41 @@ class Selection:
         }
 
 
-def _norm(value: Any) -> Any:
-    return value.casefold() if isinstance(value, str) else value
+def _key(value: Any) -> tuple[str, Any] | None:
+    """A comparable, hashable form of a scalar; `None` for anything else.
+
+    Tagged by kind so `True` never equals `1`, and strings compare without
+    case. Facts come from adapters and LLM extraction, so a list or object
+    where a scalar was expected must fail the test, never raise.
+    """
+    if isinstance(value, bool):
+        return ("bool", value)
+    if isinstance(value, int | float):
+        return ("num", value)
+    if isinstance(value, str):
+        return ("str", value.casefold())
+    return None
 
 
-def _as_list(value: Any) -> list[Any]:
-    return list(value) if isinstance(value, list | tuple | set | frozenset) else [value]
+def _keys(value: Any) -> set[tuple[str, Any]]:
+    items = value if isinstance(value, list | tuple | set | frozenset) else [value]
+    return {k for k in map(_key, items) if k is not None}
 
 
 def _test(fact: Any, test: Any) -> bool:
-    if fact is None:
-        return False
     if not isinstance(test, Mapping):
         test = {"eq": test}
     ((op, expected),) = test.items()
-    if op == "eq":
-        if isinstance(fact, list | tuple):
-            return False
-        return bool(_norm(fact) == _norm(expected))
-    if op == "in":
-        return bool(_norm(fact) in {_norm(v) for v in expected})
     if op == "contains":
-        return _norm(expected) in {_norm(v) for v in _as_list(fact)}
+        target = _key(expected)
+        return target is not None and target in _keys(fact)
+    fact_key = _key(fact)
+    if fact_key is None:  # eq and in compare one scalar
+        return False
+    if op == "eq":
+        return fact_key == _key(expected)
+    if op == "in":
+        return fact_key in _keys(expected)
     raise ValueError(f"unknown predicate test {op!r}")  # pragma: no cover - schema forbids it
 
 
