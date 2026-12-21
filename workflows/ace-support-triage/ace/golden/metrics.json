@@ -1,0 +1,139 @@
+{
+  "base_version": 1,
+  "baseline": {
+    "agreed": 2,
+    "failed": 0,
+    "n": 4,
+    "per_scope": {
+      "global": {
+        "agreed": 2,
+        "n": 4,
+        "rate": 0.5
+      },
+      "integrations": {
+        "agreed": 1,
+        "n": 1,
+        "rate": 1.0
+      },
+      "mobile": {
+        "agreed": 1,
+        "n": 2,
+        "rate": 0.5
+      },
+      "payments": {
+        "agreed": 0,
+        "n": 1,
+        "rate": 0.0
+      },
+      "payments-chargebacks": {
+        "agreed": 0,
+        "n": 1,
+        "rate": 0.0
+      }
+    },
+    "rate": 0.5
+  },
+  "candidate": {
+    "agreed": 3,
+    "failed": 0,
+    "n": 4,
+    "per_scope": {
+      "global": {
+        "agreed": 3,
+        "n": 4,
+        "rate": 0.75
+      },
+      "integrations": {
+        "agreed": 1,
+        "n": 1,
+        "rate": 1.0
+      },
+      "mobile": {
+        "agreed": 1,
+        "n": 2,
+        "rate": 0.5
+      },
+      "payments": {
+        "agreed": 1,
+        "n": 1,
+        "rate": 1.0
+      },
+      "payments-chargebacks": {
+        "agreed": 1,
+        "n": 1,
+        "rate": 1.0
+      }
+    },
+    "rate": 0.75
+  },
+  "candidate_version": 2,
+  "changes": true,
+  "data": {
+    "disagreed": 8,
+    "examples": 16,
+    "holdout": 4,
+    "train": 12
+  },
+  "mode": "train",
+  "original": {
+    "agreed": 2,
+    "n": 4,
+    "rate": 0.5
+  },
+  "per_scope": {
+    "global": {
+      "baseline_agreed": 2,
+      "baseline_rate": 0.5,
+      "candidate_agreed": 3,
+      "candidate_rate": 0.75,
+      "n": 4
+    },
+    "integrations": {
+      "baseline_agreed": 1,
+      "baseline_rate": 1.0,
+      "candidate_agreed": 1,
+      "candidate_rate": 1.0,
+      "n": 1
+    },
+    "mobile": {
+      "baseline_agreed": 1,
+      "baseline_rate": 0.5,
+      "candidate_agreed": 1,
+      "candidate_rate": 0.5,
+      "n": 2
+    },
+    "payments": {
+      "baseline_agreed": 0,
+      "baseline_rate": 0.0,
+      "candidate_agreed": 1,
+      "candidate_rate": 1.0,
+      "n": 1
+    },
+    "payments-chargebacks": {
+      "baseline_agreed": 0,
+      "baseline_rate": 0.0,
+      "candidate_agreed": 1,
+      "candidate_rate": 1.0,
+      "n": 1
+    }
+  },
+  "promotion": {
+    "reasons": [
+      "holdout agreement 0.5 -> 0.75 (n=4)"
+    ],
+    "status": "proposed"
+  },
+  "train": {
+    "batches": 3,
+    "curator_failures": 0,
+    "epochs": 1,
+    "failed": 0,
+    "operations": {
+      "applied": 17,
+      "dedup": 1,
+      "dropped": 1
+    },
+    "reflections": 12,
+    "rows": 12
+  }
+}

@@ -176,6 +176,21 @@ def parse_ace(root: Path, raw: Mapping[str, Any] | None) -> AceConfig:
     return AceConfig(**{**_fields(config), "agents": agents})
 
 
+def with_model(config: AceConfig, model: str) -> AceConfig:
+    """Every agent on `model`, overriding the project and agent files (a live smoke run)."""
+    if ":" not in model:
+        raise AceConfigError("--model must be '<provider>:<model-id>'")
+    agents = {
+        role: AgentConfig(**{**_agent_fields(agent), "model": None})
+        for role, agent in config.agents.items()
+    }
+    return AceConfig(**{**_fields(config), "model": model, "agents": agents})
+
+
+def _agent_fields(agent: AgentConfig) -> dict[str, Any]:
+    return {name: getattr(agent, name) for name in AgentConfig.__slots__}
+
+
 def _fields(config: AceConfig) -> dict[str, Any]:
     return {name: getattr(config, name) for name in AceConfig.__slots__}
 

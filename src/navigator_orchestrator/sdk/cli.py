@@ -533,13 +533,19 @@ def _ace_facts(value: str) -> dict[str, Any]:
     return facts
 
 
+def _ace_model(config: Any, model: str) -> Any:
+    from navigator_orchestrator.ace.config import with_model  # noqa: PLC0415
+
+    return with_model(config, model) if model else config
+
+
 def _cmd_ace_eval(args: argparse.Namespace) -> int:
     from navigator_orchestrator.ace.config import parse_ace  # noqa: PLC0415 - only for `ace eval`
     from navigator_orchestrator.ace.runner import evaluate  # noqa: PLC0415
 
     start = Path(args.project).expanduser() if args.project else None
     project = load_project(start)
-    config = parse_ace(project.root, project.ace)
+    config = _ace_model(parse_ace(project.root, project.ace), args.model)
     result = asyncio.run(
         evaluate(
             config,
@@ -565,7 +571,7 @@ def _cmd_ace_train(args: argparse.Namespace) -> int:
 
     start = Path(args.project).expanduser() if args.project else None
     project = load_project(start)
-    config = parse_ace(project.root, project.ace)
+    config = _ace_model(parse_ace(project.root, project.ace), args.model)
     result = asyncio.run(
         train(
             config,
@@ -781,6 +787,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     ace_eval.add_argument("--seed", type=int, default=None, help="override [ace] seed")
     ace_eval.add_argument("--limit", type=int, default=None, help="use only the first N examples")
     ace_eval.add_argument("--no-reflect", action="store_true", help="skip the evaluator on train")
+    ace_eval.add_argument("--model", default="", help="run every agent on this model (live smoke)")
     ace_train = ace_sub.add_parser(
         "train", help="offline training: curate a candidate playbook and check it on the holdout"
     )
@@ -790,6 +797,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     ace_train.add_argument("--epochs", type=int, default=None, help="override [ace] epochs")
     ace_train.add_argument("--batch-size", type=int, default=None, help="override [ace] batch_size")
     ace_train.add_argument("--limit", type=int, default=None, help="use only the first N examples")
+    ace_train.add_argument("--model", default="", help="run every agent on this model (live smoke)")
     ace_promote = ace_sub.add_parser(
         "promote",
         help="check a training run's candidate before a promotion PR (never writes a playbook)",

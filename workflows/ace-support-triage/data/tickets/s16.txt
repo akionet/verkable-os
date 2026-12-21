@@ -1,0 +1,1 @@
+We want to add a second SSO domain to our workspace.

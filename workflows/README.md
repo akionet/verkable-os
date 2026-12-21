@@ -122,3 +122,13 @@ workflow itself.
 
 > The sample is design, not running code: its YAML has not been validated against
 > `sdk/loader.py`. Treat it as a shape to copy, not a thing to run.
+
+## The ACE reference project
+
+`ace-support-triage/` is an offline context-engineering (ACE) project: support
+tickets routed to a team, a human lead who sometimes re-routes, and a playbook of
+scoped rules learnt from the difference. It is synthetic and runs offline on
+scripted `fake:` answers, and its pinned golden run is checked in CI. Unlike the
+KYC sample, it is running code. See [`docs/ace.md`](../docs/ace.md) for how to add ACE
+to any workflow. Deleting it breaks nothing; CI checks that by deleting every
+project here and running the whole suite.

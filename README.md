@@ -85,3 +85,11 @@ for copyright attribution.
 The optional, read-only Observe API lists tenant-scoped reports, pending human
 reviews and trends. See [docs/observe.md](docs/observe.md) for manifest setup,
 principal configuration, routes and the generated consumer contract.
+
+## Offline context engineering (ACE)
+
+`navigator-orchestrator ace train` learns a playbook of scoped, optional context
+from the gap between an agent's recommendations and a human's decisions, offline,
+and proposes it for human review. It never edits a live playbook. See
+[docs/ace.md](docs/ace.md) and the reference project in
+`workflows/ace-support-triage/`.

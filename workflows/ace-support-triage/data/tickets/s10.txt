@@ -1,0 +1,1 @@
+We accidentally pushed an API key to a public repository. What should we do?

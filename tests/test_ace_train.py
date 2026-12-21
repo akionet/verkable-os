@@ -16,7 +16,13 @@ import yaml
 from langchain_core.runnables import RunnableLambda
 
 from navigator_orchestrator.ace.agents import default_factory, resolve_scripted
-from navigator_orchestrator.ace.config import AceConfig, AceConfigError, AgentConfig, parse_ace
+from navigator_orchestrator.ace.config import (
+    AceConfig,
+    AceConfigError,
+    AgentConfig,
+    parse_ace,
+    with_model,
+)
 from navigator_orchestrator.ace.curator import (
     Curation,
     curator_inputs,
@@ -501,3 +507,34 @@ def test_cli_promote_exits_1_unless_proposed(
     run_dir = root / "ace" / "runs" / "ro"
     assert main(["ace", "promote", "--check", "--run", str(run_dir)]) == 1
     assert json.loads(capsys.readouterr().out)["status"] == "report-only"
+
+
+def test_model_override_puts_every_agent_on_one_model(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = with_model(_config(root), "anthropic:some-model")
+    assert {config.model_for(role) for role in config.agents} == {"anthropic:some-model"}
+    built: list[str] = []
+
+    class _Deps:
+        llm = "real-client"
+
+    def fake_build(model: str) -> _Deps:
+        built.append(model)
+        return _Deps()
+
+    monkeypatch.setattr("navigator_orchestrator.ace.agents.build_deps", fake_build)
+    client = default_factory(config)(
+        "generator", config.agents["generator"], Example("x", {}, {}, {})
+    )
+    assert client == "real-client" and built == ["anthropic:some-model"]  # fakes skipped
+    with pytest.raises(AceConfigError, match="provider"):
+        with_model(_config(root), "no-colon")
+
+
+def test_cli_model_flag(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["ace", "eval", "--project", str(root), "--run-id", "m", "--model", "fake:x"]) == 0
+    record = json.loads((root / "ace" / "runs" / "m" / "run.json").read_text(encoding="utf-8"))
+    assert record["agents"]["generator"]["model"] == "fake:scripted (ace/fakes.json)"
+    capsys.readouterr()
+    assert main(["ace", "eval", "--project", str(root), "--model", "bad"]) == 2

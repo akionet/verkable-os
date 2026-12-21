@@ -1,0 +1,338 @@
+{
+  "curator": {
+    "e1-b1": {
+      "notes": "credential and signature problems belong to security",
+      "operations": [
+        {
+          "evidence": [
+            "s09",
+            "s10"
+          ],
+          "kind": "prefer",
+          "op": "add",
+          "reason": "the lead re-routed both to security",
+          "scope_id": "integrations-security",
+          "text": "Send failing webhook signatures and leaked credentials to security, not integrations."
+        },
+        {
+          "evidence": [
+            "s10"
+          ],
+          "kind": "prefer",
+          "op": "add",
+          "scope_id": "integrations-security",
+          "text": "Send leaked credentials and failing webhook signatures to security, not integrations."
+        }
+      ]
+    },
+    "e1-b2": {
+      "notes": "sign-in is an account problem wherever it happens; SSO set-up is not a security incident",
+      "operations": [
+        {
+          "description": "Tickets about signing in, on any surface",
+          "evidence": [
+            "s11",
+            "s15"
+          ],
+          "id": "sign-in",
+          "op": "propose_scope",
+          "parent": "global",
+          "when": {
+            "signals": {
+              "contains": "login"
+            }
+          }
+        },
+        {
+          "evidence": [
+            "s15"
+          ],
+          "kind": "prefer",
+          "op": "add",
+          "scope_id": "sign-in",
+          "text": "Send sign-in problems to accounts, even when they happen in the mobile app."
+        },
+        {
+          "evidence": [
+            "s16"
+          ],
+          "kind": "prefer",
+          "op": "add",
+          "scope_id": "global",
+          "text": "Send SSO and workspace-domain setup to accounts; security handles suspected compromise."
+        }
+      ]
+    },
+    "e1-b3": {
+      "notes": "disputes go to risk",
+      "operations": [
+        {
+          "evidence": [
+            "s02",
+            "s13"
+          ],
+          "kind": "prefer",
+          "op": "add",
+          "reason": "the lead re-routed every dispute to risk",
+          "scope_id": "payments-chargebacks",
+          "text": "Send chargebacks and unauthorised-payment reports to risk, not payments."
+        },
+        {
+          "evidence": [
+            "s02"
+          ],
+          "op": "edit",
+          "rule_id": "R-2",
+          "text": "Send refund and invoice questions to payments; disputes go to risk."
+        },
+        {
+          "evidence": [
+            "s03"
+          ],
+          "kind": "check",
+          "op": "add",
+          "scope_id": "payments-chargebacks",
+          "text": "Check whether the cardholder has already contacted their bank."
+        }
+      ]
+    }
+  },
+  "evaluator": {
+    "s01": {
+      "diagnosis": "the router and the lead agree",
+      "lessons": [],
+      "rule_tags": [
+        {
+          "rule_id": "R-2",
+          "tag": "helpful"
+        }
+      ]
+    },
+    "s02": {
+      "diagnosis": "A chargeback is a dispute, which the lead sends to risk; the router saw 'invoice' and chose payments.",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "the lead re-routed it",
+          "scope_hint": "payments-chargebacks",
+          "text": "Send chargebacks to risk, not payments."
+        }
+      ],
+      "rule_tags": [
+        {
+          "rule_id": "R-2",
+          "tag": "harmful"
+        }
+      ]
+    },
+    "s04": {
+      "diagnosis": "the router and the lead agree",
+      "lessons": [],
+      "rule_tags": [
+        {
+          "rule_id": "R-2",
+          "tag": "helpful"
+        }
+      ]
+    },
+    "s05": {
+      "diagnosis": "the router and the lead agree",
+      "lessons": [],
+      "rule_tags": [
+        {
+          "rule_id": "R-3",
+          "tag": "helpful"
+        }
+      ]
+    },
+    "s08": {
+      "diagnosis": "the router and the lead agree",
+      "lessons": [],
+      "rule_tags": [
+        {
+          "rule_id": "R-4",
+          "tag": "helpful"
+        }
+      ]
+    },
+    "s09": {
+      "diagnosis": "Failing signatures after a secret rotation may mean tampering; the lead treats it as a security matter.",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "the lead re-routed it",
+          "scope_hint": "integrations-security",
+          "text": "Send failing webhook signatures to security."
+        }
+      ],
+      "rule_tags": [
+        {
+          "rule_id": "R-4",
+          "tag": "harmful"
+        }
+      ]
+    },
+    "s10": {
+      "diagnosis": "A leaked API key is a credential exposure, not an integration bug.",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "the lead re-routed it",
+          "scope_hint": "integrations-security",
+          "text": "Send leaked credentials to security."
+        }
+      ],
+      "rule_tags": [
+        {
+          "rule_id": "R-4",
+          "tag": "neutral"
+        }
+      ]
+    },
+    "s11": {
+      "diagnosis": "the router and the lead agree",
+      "lessons": [],
+      "rule_tags": [
+        {
+          "rule_id": "R-1",
+          "tag": "neutral"
+        }
+      ]
+    },
+    "s12": {
+      "diagnosis": "the router and the lead agree",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "s13": {
+      "diagnosis": "Unauthorised card use reported to a bank is a chargeback in all but name.",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "the lead re-routed it",
+          "scope_hint": "payments-chargebacks",
+          "text": "Send unauthorised-payment reports to risk."
+        }
+      ],
+      "rule_tags": [
+        {
+          "rule_id": "R-2",
+          "tag": "harmful"
+        }
+      ]
+    },
+    "s15": {
+      "diagnosis": "A sign-in loop is an account problem even though it happens in the app.",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "the lead re-routed it",
+          "scope_hint": "sign-in",
+          "text": "Send sign-in problems to accounts, even in the mobile app."
+        }
+      ],
+      "rule_tags": [
+        {
+          "rule_id": "R-3",
+          "tag": "neutral"
+        }
+      ]
+    },
+    "s16": {
+      "diagnosis": "Adding an SSO domain is account configuration; nothing suggests a compromise.",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "the lead re-routed it",
+          "scope_hint": "global",
+          "text": "Send SSO setup requests to accounts; security is for suspected compromise."
+        }
+      ],
+      "rule_tags": [
+        {
+          "rule_id": "R-1",
+          "tag": "neutral"
+        }
+      ]
+    }
+  },
+  "generator": {
+    "s01": {
+      "reason": "scripted: replays the production router",
+      "team": "payments"
+    },
+    "s02": {
+      "reason": "scripted: replays the production router",
+      "team": "payments"
+    },
+    "s03": {
+      "$default": {
+        "reason": "scripted: replays the production router",
+        "team": "payments"
+      },
+      "$variants": [
+        {
+          "answer": {
+            "reason": "scripted: R-8 says chargebacks go to risk",
+            "team": "risk"
+          },
+          "shown": [
+            "R-8"
+          ]
+        }
+      ]
+    },
+    "s04": {
+      "reason": "scripted: replays the production router",
+      "team": "payments"
+    },
+    "s05": {
+      "reason": "scripted: replays the production router",
+      "team": "mobile"
+    },
+    "s06": {
+      "reason": "scripted: replays the production router",
+      "team": "mobile"
+    },
+    "s07": {
+      "reason": "scripted: replays the production router",
+      "team": "mobile"
+    },
+    "s08": {
+      "reason": "scripted: replays the production router",
+      "team": "integrations"
+    },
+    "s09": {
+      "reason": "scripted: replays the production router",
+      "team": "integrations"
+    },
+    "s10": {
+      "reason": "scripted: replays the production router",
+      "team": "integrations"
+    },
+    "s11": {
+      "reason": "scripted: replays the production router",
+      "team": "accounts"
+    },
+    "s12": {
+      "reason": "scripted: replays the production router",
+      "team": "accounts"
+    },
+    "s13": {
+      "reason": "scripted: replays the production router",
+      "team": "payments"
+    },
+    "s14": {
+      "reason": "scripted: replays the production router",
+      "team": "integrations"
+    },
+    "s15": {
+      "reason": "scripted: replays the production router",
+      "team": "mobile"
+    },
+    "s16": {
+      "reason": "scripted: replays the production router",
+      "team": "security"
+    }
+  }
+}

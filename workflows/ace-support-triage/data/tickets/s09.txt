@@ -1,0 +1,1 @@
+Webhook signatures stopped validating after we rotated the secret. Are payloads being tampered with?
