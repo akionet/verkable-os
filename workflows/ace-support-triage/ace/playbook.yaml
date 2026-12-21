@@ -1,0 +1,53 @@
+# Seed playbook for the ACE support-triage reference project (synthetic).
+# Training never edits this file: a candidate lands in the run directory, and a
+# human promotes it by replacing this file in a reviewed change.
+schema: verkable.ace-playbook/1
+workflow: support-triage
+task: ticket-triage
+version: 1
+promoted_from_run: null
+select:
+  max_rules: 8
+scopes:
+  - id: global
+  - id: payments
+    parent: global
+    when: {area: payments}
+    description: Billing and payment tickets
+  - id: payments-chargebacks
+    parent: payments
+    when: {signals: {contains: chargeback}}
+    description: Disputed or unauthorised card payments
+  - id: mobile
+    parent: global
+    when: {area: mobile}
+    description: The mobile apps
+  - id: integrations
+    parent: global
+    when: {area: integrations}
+    description: Webhooks and the API
+  - id: integrations-security
+    parent: integrations
+    when: {any: [{signals: {contains: signature}}, {signals: {contains: leaked}}]}
+    description: Integration tickets that suggest a credential or payload is compromised
+rules:
+  - id: R-1
+    scope_id: global
+    kind: context
+    text: Route by the customer's problem, not by the product they mention first.
+    status: active
+  - id: R-2
+    scope_id: payments
+    kind: prefer
+    text: Send refund and invoice questions to payments.
+    status: active
+  - id: R-3
+    scope_id: mobile
+    kind: check
+    text: Check the app version in the ticket before routing a crash to mobile.
+    status: active
+  - id: R-4
+    scope_id: integrations
+    kind: prefer
+    text: Send webhook delivery problems to integrations.
+    status: active

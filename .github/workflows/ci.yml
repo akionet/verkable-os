@@ -86,6 +86,34 @@ jobs:
           path: junit.xml
           if-no-files-found: warn
 
+  removable:
+    # ACE-001 A4-01, and the promise in workflows/README.md: deleting every
+    # workflow project leaves every engine test green. Asserted by doing it.
+    name: workflows removable
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Delete every workflow project
+        run: |
+          find workflows -mindepth 1 -maxdepth 1 -type d -print -exec rm -rf {} +
+          test -z "$(find workflows -mindepth 1 -maxdepth 1 -type d)"
+
+      - name: Test (unit + BDD) without any workflow project
+        run: uv run pytest -q
+
   traceability:
     name: spec traceability
     runs-on: ubuntu-latest
@@ -111,5 +139,5 @@ jobs:
           # R1 — durable runs + HITL resume (SPEC-AIP-003)
           for id in 01 02 03 04 05 06; do check "F-AIP-R1-$id"; done
           # ACE-001 — offline context-engineering harness
-          for id in A1-01 A1-02 A1-03 A2-01 A2-02 A2-03 A3-01 A3-02; do check "ACE-001-$id"; done
+          for id in A1-01 A1-02 A1-03 A2-01 A2-02 A2-03 A3-01 A3-02 A4-01; do check "ACE-001-$id"; done
           exit $missing

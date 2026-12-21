@@ -1,0 +1,135 @@
+# Candidate playbook from ACE run golden. Review diff.md in the same run.
+# It is not live until a human merges it.
+schema: verkable.ace-playbook/1
+workflow: support-triage
+task: ticket-triage
+version: 2
+promoted_from_run: golden
+select:
+  max_rules: 8
+scopes:
+- id: global
+- id: payments
+  parent: global
+  when:
+    area: payments
+  description: Billing and payment tickets
+- id: payments-chargebacks
+  parent: payments
+  when:
+    signals:
+      contains: chargeback
+  description: Disputed or unauthorised card payments
+- id: mobile
+  parent: global
+  when:
+    area: mobile
+  description: The mobile apps
+- id: integrations
+  parent: global
+  when:
+    area: integrations
+  description: Webhooks and the API
+- id: integrations-security
+  parent: integrations
+  when:
+    any:
+    - signals:
+        contains: signature
+    - signals:
+        contains: leaked
+  description: Integration tickets that suggest a credential or payload is compromised
+- id: sign-in
+  parent: global
+  status: candidate
+  when:
+    signals:
+      contains: login
+  description: Tickets about signing in, on any surface
+rules:
+- id: R-1
+  scope_id: global
+  kind: context
+  text: Route by the customer's problem, not by the product they mention first.
+  status: active
+- id: R-2
+  scope_id: payments
+  kind: prefer
+  text: Send refund and invoice questions to payments; disputes go to risk.
+  status: active
+  helpful: 2
+  evidence:
+  - s01
+  - s02
+  - s04
+  - s13
+  updated_in: 2
+  harmful: 2
+- id: R-3
+  scope_id: mobile
+  kind: check
+  text: Check the app version in the ticket before routing a crash to mobile.
+  status: active
+  helpful: 1
+  evidence:
+  - s05
+  updated_in: 2
+- id: R-4
+  scope_id: integrations
+  kind: prefer
+  text: Send webhook delivery problems to integrations.
+  status: active
+  harmful: 1
+  evidence:
+  - s08
+  - s09
+  updated_in: 2
+  helpful: 1
+- id: R-5
+  scope_id: integrations-security
+  kind: prefer
+  text: Send failing webhook signatures and leaked credentials to security, not integrations.
+  reason: the lead re-routed both to security
+  status: active
+  helpful: 1
+  harmful: 0
+  evidence:
+  - s09
+  - s10
+  added_in: 2
+  updated_in: 2
+- id: R-6
+  scope_id: sign-in
+  kind: prefer
+  text: Send sign-in problems to accounts, even when they happen in the mobile app.
+  status: active
+  helpful: 0
+  harmful: 0
+  evidence:
+  - s15
+  added_in: 2
+  updated_in: 2
+- id: R-7
+  scope_id: global
+  kind: prefer
+  text: Send SSO and workspace-domain setup to accounts; security handles suspected compromise.
+  status: active
+  helpful: 0
+  harmful: 0
+  evidence:
+  - s16
+  added_in: 2
+  updated_in: 2
+- id: R-8
+  scope_id: payments-chargebacks
+  kind: prefer
+  text: Send chargebacks and unauthorised-payment reports to risk, not payments.
+  reason: the lead re-routed every dispute to risk
+  status: active
+  helpful: 0
+  harmful: 0
+  evidence:
+  - s02
+  - s13
+  added_in: 2
+  updated_in: 2

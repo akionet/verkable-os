@@ -1,0 +1,25 @@
+# ACE reference project: support-ticket triage.
+#
+# A help desk routes each ticket to a team; a human lead sometimes re-routes it.
+# ACE learns, offline, a playbook of scoped guidance that closes that gap. All
+# data here is synthetic. Copy this directory to start your own ACE project.
+[ace]
+task         = "ticket-triage"
+playbook     = "ace/playbook.yaml"
+adapter      = "ace/dataset.py"
+agents       = "ace/agents"
+prompts      = "ace/prompts"
+runs         = "ace/runs"
+answer_field = "team"
+seed         = 7
+holdout      = 0.25
+model        = "fake:local"      # offline and free; `make ace-smoke MODEL=...` for a real provider
+fakes        = "ace/fakes.json"  # scripted answers that make the fake: run exact
+
+epochs         = 1
+batch_size     = 4
+dedup          = 0.6
+min_scope_n    = 3
+max_scope_drop = 0.1
+min_examples   = 12
+min_disagreed  = 4

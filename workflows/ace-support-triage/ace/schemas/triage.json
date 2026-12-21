@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "triage",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["team", "reason"],
+  "properties": {
+    "team": {"enum": ["payments", "risk", "mobile", "integrations", "security", "accounts"]},
+    "reason": {"type": "string"}
+  }
+}

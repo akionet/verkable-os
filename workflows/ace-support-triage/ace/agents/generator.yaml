@@ -1,0 +1,4 @@
+role: generator
+prompt: triage-ticket@1
+output_schema: ace/schemas/triage.json
+# temperature: 0   # leave unset for models that reject it (current Claude models do)
