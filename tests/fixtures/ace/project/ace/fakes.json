@@ -1,9 +1,107 @@
 {
+  "curator": {
+    "e1-b1": {
+      "notes": "outage reports belong to on-call; refunds belong to billing",
+      "operations": [
+        {
+          "evidence": [
+            "t05"
+          ],
+          "kind": "prefer",
+          "op": "add",
+          "reason": "the human moved an outage report from technical to on-call",
+          "scope_id": "outages",
+          "text": "When a ticket reports an outage, route it to on-call even if it reads as a technical question."
+        },
+        {
+          "evidence": [
+            "t05"
+          ],
+          "kind": "prefer",
+          "op": "add",
+          "scope_id": "outages",
+          "text": "When a ticket reports an outage, route it to on-call even when it reads as a technical question."
+        },
+        {
+          "evidence": [
+            "t02"
+          ],
+          "op": "edit",
+          "rule_id": "R-2",
+          "text": "Route invoice and refund questions to the billing queue, not general support or sales."
+        },
+        {
+          "evidence": [
+            "t05"
+          ],
+          "op": "edit",
+          "rule_id": "R-99",
+          "text": "A rule that does not exist."
+        },
+        {
+          "evidence": [
+            "t12"
+          ],
+          "kind": "check",
+          "op": "add",
+          "scope_id": "outages",
+          "text": "Check the status page first."
+        },
+        {
+          "evidence": [
+            "t06"
+          ],
+          "op": "tag",
+          "rule_id": "R-1",
+          "tag": "helpful"
+        }
+      ]
+    },
+    "e1-b2": {
+      "operations": [
+        {
+          "description": "Sales tickets",
+          "evidence": [
+            "t07",
+            "t11"
+          ],
+          "id": "sales",
+          "op": "propose_scope",
+          "parent": "global",
+          "when": {
+            "area": "sales"
+          }
+        },
+        {
+          "evidence": [
+            "t11"
+          ],
+          "kind": "prefer",
+          "op": "add",
+          "scope_id": "sales",
+          "text": "Route quote and upgrade requests to sales, not billing."
+        },
+        {
+          "evidence": [
+            "t08"
+          ],
+          "op": "retire",
+          "reason": "already gone",
+          "rule_id": "R-5"
+        }
+      ]
+    }
+  },
   "evaluator": {
     "t01": {
       "diagnosis": "agreed",
       "lessons": [],
-      "rule_tags": []
+      "rule_tags": [
+        {
+          "rule_id": "R-3",
+          "tag": "helpful"
+        }
+      ]
     },
     "t02": {
       "diagnosis": "routed to sales, the human chose billing",
@@ -15,7 +113,12 @@
           "text": "Route tickets like this to billing."
         }
       ],
-      "rule_tags": []
+      "rule_tags": [
+        {
+          "rule_id": "R-2",
+          "tag": "neutral"
+        }
+      ]
     },
     "t03": {
       "diagnosis": "agreed",
@@ -33,11 +136,16 @@
         {
           "kind": "prefer",
           "reason": "human correction",
-          "scope_hint": "technical",
+          "scope_hint": "outages",
           "text": "Route tickets like this to on-call."
         }
       ],
-      "rule_tags": []
+      "rule_tags": [
+        {
+          "rule_id": "R-7",
+          "tag": "neutral"
+        }
+      ]
     },
     "t06": {
       "diagnosis": "agreed",
@@ -52,12 +160,26 @@
     "t08": {
       "diagnosis": "agreed",
       "lessons": [],
-      "rule_tags": []
+      "rule_tags": [
+        {
+          "rule_id": "R-2",
+          "tag": "helpful"
+        }
+      ]
     },
     "t09": {
       "diagnosis": "agreed",
       "lessons": [],
-      "rule_tags": []
+      "rule_tags": [
+        {
+          "rule_id": "R-2",
+          "tag": "helpful"
+        },
+        {
+          "rule_id": "R-4",
+          "tag": "helpful"
+        }
+      ]
     },
     "t10": {
       "diagnosis": "agreed",
@@ -135,8 +257,21 @@
       "reason": "scripted"
     },
     "t12": {
-      "queue": "technical",
-      "reason": "scripted"
+      "$default": {
+        "queue": "technical",
+        "reason": "scripted"
+      },
+      "$variants": [
+        {
+          "answer": {
+            "queue": "on-call",
+            "reason": "scripted: R-9"
+          },
+          "shown": [
+            "R-9"
+          ]
+        }
+      ]
     }
   }
 }

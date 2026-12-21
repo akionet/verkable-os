@@ -1,4 +1,4 @@
-"""The ACE agents: generator and evaluator calls through `ctx.ai` (ACE-001 A2).
+"""The ACE agents: generator, evaluator and curator calls through `ctx.ai` (ACE-001 A2, A3).
 
 Each agent is a YAML config (model, temperature, prompt ref, output schema)
 called through `ModelAccess` with its output schema, so every provider's
@@ -8,10 +8,20 @@ versioned prompts; the values handed to them are fixed here:
 - generator: `inputs` (the example's inputs as JSON) and `rules` (the selected
   playbook rules as a bullet list, or "(none)");
 - evaluator: those plus `output` (the generator's answer), `human` (the human's
-  answer) and `original` (the production recommendation, or null).
+  answer) and `original` (the production recommendation, or null);
+- curator: `reflections` (one mini-batch of training reflections), `playbook`
+  (the scopes and the live rules that bear on them) and `facts` (the fact names
+  and values seen in the batch, for scope predicates).
 
 On `fake:` with a project `fakes` file, the model is a scripted stand-in that
-returns the recorded answer for (role, example id): a hermetic run is exact.
+returns the recorded answer for (role, key): the example id for the generator
+and evaluator, the batch key (`e1-b1`) for the curator. A recorded answer may
+depend on the rules the prompt shows:
+
+    {"$default": {...}, "$variants": [{"shown": ["R-9"], "answer": {...}}]}
+
+returns the first variant whose rule ids all appear in the prompt as `[R-9]`,
+else the default. That is how a hermetic run sees a new rule change an answer.
 """
 
 from __future__ import annotations
@@ -35,7 +45,9 @@ from navigator_orchestrator.engine.prompts import PromptRegistry
 from navigator_orchestrator.sdk.composition import build_deps
 from navigator_orchestrator.sdk.context import ModelAccess
 
-_REFLECTION = Path(__file__).parent / "schema" / "ace-reflection.v1.schema.json"
+_SCHEMA_DIR = Path(__file__).parent / "schema"
+_REFLECTION = _SCHEMA_DIR / "ace-reflection.v1.schema.json"
+_CURATION = _SCHEMA_DIR / "ace-curation.v1.schema.json"
 
 #: Builds the chat model for one call. Tests inject their own.
 ClientFactory = Callable[[str, AgentConfig, Example], BaseChatModel | Any]
@@ -48,6 +60,12 @@ class AgentError(RuntimeError):
 @cache
 def reflection_schema() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_REFLECTION.read_text(encoding="utf-8"))
+    return loaded
+
+
+@cache
+def curation_schema() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_CURATION.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -74,12 +92,29 @@ class ScriptedChatModel:
     def with_structured_output(self, _schema: Any, **_: Any) -> Runnable[Any, Any]:
         answer = self.answer
 
-        def reply(_messages: Any) -> Any:
+        def reply(messages: Any) -> Any:
             if isinstance(answer, Exception):
                 raise answer
-            return answer
+            return resolve_scripted(answer, messages)
 
         return RunnableLambda(reply)
+
+
+def _prompt_text(messages: Any) -> str:
+    if isinstance(messages, list | tuple):
+        return "\n".join(str(getattr(m, "content", m)) for m in messages)
+    return str(getattr(messages, "content", messages))
+
+
+def resolve_scripted(answer: Any, messages: Any) -> Any:
+    """Pick a recorded answer, honouring `$variants` keyed by the rules shown."""
+    if not (isinstance(answer, dict) and "$default" in answer):
+        return answer
+    text = _prompt_text(messages)
+    for variant in answer.get("$variants", []):
+        if all(f"[{rule_id}]" in text for rule_id in variant["shown"]):
+            return variant["answer"]
+    return answer["$default"]
 
 
 def load_fakes(config: AceConfig) -> Mapping[str, Mapping[str, Any]]:
@@ -127,7 +162,11 @@ class Agents:
 
     async def _call(self, role: str, example: Example, values: Mapping[str, str]) -> Any:
         agent = self.config.agents[role]
-        schema = agent.output_schema if role == "generator" else reflection_schema()
+        schema = {
+            "generator": agent.output_schema,
+            "evaluator": reflection_schema(),
+            "curator": curation_schema(),
+        }[role]
         client = self.factory(role, agent, example)
         access = ModelAccess(Deps(llm=client), output_schema=dict(schema or {}))
         rendered = self.prompts.load(agent.prompt).render(**values)
@@ -169,6 +208,12 @@ class Agents:
         if stray:
             raise AgentError(f"evaluator: tagged rules that were not shown: {stray}")
         return reflection
+
+    async def curate(self, batch_key: str, values: Mapping[str, str]) -> dict[str, Any]:
+        """The curator's proposed operations for one mini-batch (checked later, one by one)."""
+        anchor = Example(id=batch_key, inputs={}, facts={}, human={})
+        curation: dict[str, Any] = await self._call("curator", anchor, values)
+        return curation
 
 
 __all__ = [

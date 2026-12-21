@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verkable.dev/schemas/ace-delta.v1.schema.json",
+  "title": "verkable.ace-delta/1",
+  "description": "One change to a playbook. The curator only ever changes a playbook through these operations, and every one cites the training examples that justify it. The definition named by `op` applies.",
+  "type": "object",
+  "required": ["op"],
+  "properties": {"op": {"enum": ["add", "edit", "retire", "merge", "propose_scope", "tag"]}},
+  "oneOf": [
+    {"$ref": "#/$defs/add"},
+    {"$ref": "#/$defs/edit"},
+    {"$ref": "#/$defs/retire"},
+    {"$ref": "#/$defs/merge"},
+    {"$ref": "#/$defs/propose_scope"},
+    {"$ref": "#/$defs/tag"}
+  ],
+  "$defs": {
+    "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "rule_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+    "kind": {"enum": ["prefer", "avoid", "check", "context"]},
+    "evidence": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "add": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "scope_id", "kind", "text", "evidence"],
+      "properties": {
+        "op": {"const": "add"},
+        "scope_id": {"$ref": "#/$defs/slug"},
+        "kind": {"$ref": "#/$defs/kind"},
+        "text": {"type": "string", "minLength": 1},
+        "reason": {"type": "string"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "edit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "rule_id", "evidence"],
+      "anyOf": [{"required": ["text"]}, {"required": ["kind"]}],
+      "properties": {
+        "op": {"const": "edit"},
+        "rule_id": {"$ref": "#/$defs/rule_id"},
+        "text": {"type": "string", "minLength": 1},
+        "kind": {"$ref": "#/$defs/kind"},
+        "reason": {"type": "string"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "retire": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "rule_id", "reason", "evidence"],
+      "properties": {
+        "op": {"const": "retire"},
+        "rule_id": {"$ref": "#/$defs/rule_id"},
+        "reason": {"type": "string", "minLength": 1},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "merge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "rule_ids", "evidence"],
+      "properties": {
+        "op": {"const": "merge"},
+        "rule_ids": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"$ref": "#/$defs/rule_id"}},
+        "text": {"type": "string", "minLength": 1},
+        "reason": {"type": "string"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "propose_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "id", "parent", "when", "evidence"],
+      "properties": {
+        "op": {"const": "propose_scope"},
+        "id": {"$ref": "#/$defs/slug"},
+        "parent": {"$ref": "#/$defs/slug"},
+        "when": {"type": "object", "minProperties": 1},
+        "description": {"type": "string"},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "tag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "rule_id", "tag", "evidence"],
+      "properties": {
+        "op": {"const": "tag"},
+        "rule_id": {"$ref": "#/$defs/rule_id"},
+        "tag": {"enum": ["helpful", "harmful", "neutral"]},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    }
+  }
+}

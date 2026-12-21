@@ -1,0 +1,105 @@
+{
+  "base_version": 3,
+  "baseline": {
+    "agreed": 3,
+    "failed": 0,
+    "n": 4,
+    "per_scope": {
+      "billing": {
+        "agreed": 1,
+        "n": 1,
+        "rate": 1.0
+      },
+      "global": {
+        "agreed": 3,
+        "n": 4,
+        "rate": 0.75
+      },
+      "outages": {
+        "agreed": 1,
+        "n": 2,
+        "rate": 0.5
+      }
+    },
+    "rate": 0.75
+  },
+  "candidate": {
+    "agreed": 4,
+    "failed": 0,
+    "n": 4,
+    "per_scope": {
+      "billing": {
+        "agreed": 1,
+        "n": 1,
+        "rate": 1.0
+      },
+      "global": {
+        "agreed": 4,
+        "n": 4,
+        "rate": 1.0
+      },
+      "outages": {
+        "agreed": 2,
+        "n": 2,
+        "rate": 1.0
+      }
+    },
+    "rate": 1.0
+  },
+  "candidate_version": 4,
+  "changes": true,
+  "data": {
+    "disagreed": 6,
+    "examples": 12,
+    "holdout": 4,
+    "train": 8
+  },
+  "mode": "train",
+  "original": {
+    "agreed": 2,
+    "n": 4,
+    "rate": 0.5
+  },
+  "per_scope": {
+    "billing": {
+      "baseline_agreed": 1,
+      "baseline_rate": 1.0,
+      "candidate_agreed": 1,
+      "candidate_rate": 1.0,
+      "n": 1
+    },
+    "global": {
+      "baseline_agreed": 3,
+      "baseline_rate": 0.75,
+      "candidate_agreed": 4,
+      "candidate_rate": 1.0,
+      "n": 4
+    },
+    "outages": {
+      "baseline_agreed": 1,
+      "baseline_rate": 0.5,
+      "candidate_agreed": 2,
+      "candidate_rate": 1.0,
+      "n": 2
+    }
+  },
+  "promotion": {
+    "reasons": [
+      "holdout agreement 0.75 -> 1.0 (n=4)"
+    ],
+    "status": "proposed"
+  },
+  "train": {
+    "batches": 2,
+    "curator_failures": 0,
+    "epochs": 1,
+    "failed": 0,
+    "operations": {
+      "applied": 10,
+      "dedup": 1,
+      "dropped": 4
+    },
+    "reflections": 8,
+    "rows": 8
+  }
+}

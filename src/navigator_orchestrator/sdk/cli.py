@@ -25,6 +25,7 @@ from navigator_orchestrator.ace import PlaybookError, load_playbook
 from navigator_orchestrator.ace import select as ace_select
 from navigator_orchestrator.ace.config import AceConfigError
 from navigator_orchestrator.ace.ledger import LedgerError
+from navigator_orchestrator.ace.promote import PromotionError
 from navigator_orchestrator.engine.checkpoint import checkpointer_scope
 from navigator_orchestrator.engine.prompts import PromptError
 from navigator_orchestrator.sdk.check import CheckError, check_file
@@ -558,9 +559,59 @@ def _cmd_ace_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_ace_train(args: argparse.Namespace) -> int:
+    from navigator_orchestrator.ace.config import parse_ace  # noqa: PLC0415 - only for `ace train`
+    from navigator_orchestrator.ace.runner import train  # noqa: PLC0415
+
+    start = Path(args.project).expanduser() if args.project else None
+    project = load_project(start)
+    config = parse_ace(project.root, project.ace)
+    result = asyncio.run(
+        train(
+            config,
+            run_id=args.run_id or None,
+            seed=args.seed,
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+            limit=args.limit,
+        )
+    )
+    metrics = result.metrics
+    print(
+        json.dumps(
+            {
+                "run_id": result.run_id,
+                "path": str(result.path),
+                "status": result.status,
+                "reasons": metrics["promotion"]["reasons"],
+                "baseline_rate": metrics["baseline"]["rate"],
+                "candidate_rate": metrics["candidate"]["rate"],
+                "operations": metrics["train"]["operations"],
+                "diff": str(result.path / "diff.md"),
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+def _cmd_ace_promote(args: argparse.Namespace) -> int:
+    """The gate before a promotion PR: 0 only when the candidate is `proposed`."""
+    from navigator_orchestrator.ace.promote import check_run  # noqa: PLC0415
+
+    result = check_run(Path(args.run).expanduser())
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0 if result["status"] == "proposed" else 1
+
+
 def _cmd_ace(args: argparse.Namespace) -> int:
     if args.ace_command == "eval":
         return _cmd_ace_eval(args)
+    if args.ace_command == "train":
+        return _cmd_ace_train(args)
+    if args.ace_command == "promote":
+        return _cmd_ace_promote(args)
     playbook = load_playbook(Path(args.playbook).expanduser())
     if args.ace_command == "validate":
         active = sum(1 for r in playbook.rules if r.status == "active")
@@ -709,7 +760,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     schema_diff.add_argument("name")
     schema_diff.add_argument("--against", required=True, metavar="FILE")
 
-    ace = sub.add_parser("ace", help="validate a context playbook and select its rules for a case")
+    ace = sub.add_parser(
+        "ace", help="offline context engineering: validate, select, eval, train, promote --check"
+    )
     ace_sub = ace.add_subparsers(dest="ace_command", required=True)
     ace_validate = ace_sub.add_parser("validate", help="check a playbook against its contract")
     ace_validate.add_argument("playbook")
@@ -728,6 +781,21 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     ace_eval.add_argument("--seed", type=int, default=None, help="override [ace] seed")
     ace_eval.add_argument("--limit", type=int, default=None, help="use only the first N examples")
     ace_eval.add_argument("--no-reflect", action="store_true", help="skip the evaluator on train")
+    ace_train = ace_sub.add_parser(
+        "train", help="offline training: curate a candidate playbook and check it on the holdout"
+    )
+    ace_train.add_argument("--project", default="", help="project directory (default: current)")
+    ace_train.add_argument("--run-id", default="", help="name the run (default: time + hash)")
+    ace_train.add_argument("--seed", type=int, default=None, help="override [ace] seed")
+    ace_train.add_argument("--epochs", type=int, default=None, help="override [ace] epochs")
+    ace_train.add_argument("--batch-size", type=int, default=None, help="override [ace] batch_size")
+    ace_train.add_argument("--limit", type=int, default=None, help="use only the first N examples")
+    ace_promote = ace_sub.add_parser(
+        "promote",
+        help="check a training run's candidate before a promotion PR (never writes a playbook)",
+    )
+    ace_promote.add_argument("--check", action="store_true", required=True, help="the only mode")
+    ace_promote.add_argument("--run", required=True, help="the training run directory")
 
     run = sub.add_parser("run", help="check, then run a workflow file")
     run.add_argument("file")
@@ -793,6 +861,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
         AceConfigError,
         LedgerError,
         PromptError,
+        PromotionError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
