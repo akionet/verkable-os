@@ -385,6 +385,19 @@ def test_epochs_and_batch_size_override_the_project(root: Path) -> None:
     assert record["train"] == {"epochs": 2, "batch_size": 8, "dedup": 0.6}
 
 
+@pytest.mark.parametrize("override", [{"epochs": 0}, {"batch_size": -1}])
+def test_bad_overrides_are_refused(root: Path, override: dict[str, int]) -> None:
+    with pytest.raises(AceConfigError, match="must be at least 1"):
+        _train(root, **override)
+
+
+def test_eval_ignores_a_broken_curator(root: Path) -> None:
+    (root / "ace" / "agents" / "curator.yaml").write_text(
+        "role: curator\nprompt: missing@9\n", encoding="utf-8"
+    )
+    asyncio.run(evaluate(_config(root), run_id="ok", clock=lambda: FIXED))
+
+
 def test_the_data_floor_makes_a_run_report_only(root: Path) -> None:
     manifest = root / "navigator-orchestrator.toml"
     text = manifest.read_text(encoding="utf-8")

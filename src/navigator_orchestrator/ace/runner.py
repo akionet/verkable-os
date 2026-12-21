@@ -166,7 +166,12 @@ class _Prepared:
 
 
 def _prepare(
-    config: AceConfig, *, seed: int | None, limit: int | None, factory: ClientFactory | None
+    config: AceConfig,
+    *,
+    seed: int | None,
+    limit: int | None,
+    factory: ClientFactory | None,
+    roles: Sequence[str],
 ) -> _Prepared:
     playbook = load_playbook(config.playbook)
     dataset: Dataset = collect(load_adapter(config)(config.root), config.root, config.answer_field)
@@ -174,7 +179,7 @@ def _prepare(
     use_seed = config.seed if seed is None else seed
     parts = split(examples, seed=use_seed, holdout=config.holdout, answer_field=config.answer_field)
     prompts = PromptRegistry.from_dir(config.prompts_dir)
-    prompts.validate_all(agent.prompt for agent in config.agents.values())
+    prompts.validate_all(agent.prompt for role, agent in config.agents.items() if role in roles)
     return _Prepared(
         playbook=playbook,
         playbook_text=config.playbook.read_text(encoding="utf-8-sig"),
@@ -285,7 +290,7 @@ async def evaluate(
 ) -> RunResult:
     """Run the baseline evaluation and write one immutable run directory."""
     now = (clock or (lambda: datetime.now(UTC)))()
-    prep = _prepare(config, seed=seed, limit=limit, factory=factory)
+    prep = _prepare(config, seed=seed, limit=limit, factory=factory, roles=EVAL_ROLES)
     rows: list[dict[str, Any]] = []
     for example in prep.examples:
         side = prep.parts.side(example.id)
@@ -422,11 +427,14 @@ async def train(
         raise AceConfigError(
             f"ace train needs a curator agent: add {config.rel(config.agents_dir)}/curator.yaml"
         )
+    for name, value in (("epochs", epochs), ("batch_size", batch_size)):
+        if value is not None and value < 1:
+            raise AceConfigError(f"{name} must be at least 1, got {value}")
     now = (clock or (lambda: datetime.now(UTC)))()
-    prep = _prepare(config, seed=seed, limit=limit, factory=factory)
+    prep = _prepare(config, seed=seed, limit=limit, factory=factory, roles=TRAIN_ROLES)
     field = config.answer_field
-    use_epochs = epochs or config.epochs
-    use_batch = batch_size or config.batch_size
+    use_epochs = config.epochs if epochs is None else epochs
+    use_batch = config.batch_size if batch_size is None else batch_size
 
     dataset_doc = _dataset_doc(prep, field)
     agent_records = _agent_records(config, prep, TRAIN_ROLES)
