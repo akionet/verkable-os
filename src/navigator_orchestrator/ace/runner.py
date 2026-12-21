@@ -189,9 +189,29 @@ async def evaluate(
         prompt = prompts.load(agent.prompt)
         files[f"prompts/{prompt.id}@{prompt.version}.md"] = prompt.template.replace("\r\n", "\n")
 
+    agent_records = {
+        role: {
+            "model": _model_label(config, role),
+            "temperature": agent.temperature,
+            "prompt": agent.prompt,
+            "prompt_sha256": agents.prompt_sha256(role),
+            **(
+                {"output_schema_sha256": sha256_text(canonical(agent.output_schema))}
+                if agent.output_schema is not None
+                else {}
+            ),
+        }
+        for role, agent in sorted(config.agents.items())
+    }
     fingerprint = hashlib.sha256(
         canonical(
-            {"seed": use_seed, "dataset": dataset_doc, "playbook": sha256_text(playbook_text)}
+            {
+                "seed": use_seed,
+                "dataset": dataset_doc,
+                "playbook": sha256_text(playbook_text),
+                "agents": agent_records,
+                "reflect": reflect,
+            }
         ).encode()
     ).hexdigest()
     rid = run_id or _run_id(now, fingerprint)
@@ -210,20 +230,7 @@ async def evaluate(
         "seed": use_seed,
         "holdout": config.holdout,
         "answer_field": config.answer_field,
-        "agents": {
-            role: {
-                "model": _model_label(config, role),
-                "temperature": agent.temperature,
-                "prompt": agent.prompt,
-                "prompt_sha256": agents.prompt_sha256(role),
-                **(
-                    {"output_schema_sha256": sha256_text(canonical(agent.output_schema))}
-                    if agent.output_schema is not None
-                    else {}
-                ),
-            }
-            for role, agent in sorted(config.agents.items())
-        },
+        "agents": agent_records,
         "dataset": {
             "examples": len(examples),
             "excluded": len(dataset.excluded),

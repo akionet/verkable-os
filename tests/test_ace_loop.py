@@ -330,6 +330,14 @@ def test_the_default_run_id_is_time_and_fingerprint(root: Path) -> None:
     assert stamp == "20261221T093000Z" and len(fingerprint) == 8
 
 
+def test_the_default_run_id_changes_with_the_prompt(root: Path) -> None:
+    first = asyncio.run(evaluate(_config(root), clock=lambda: FIXED)).run_id
+    prompt = root / "ace" / "prompts" / "route-ticket" / "1.md"
+    prompt.write_text(prompt.read_text(encoding="utf-8") + "Be brief.\n", encoding="utf-8")
+    second = asyncio.run(evaluate(_config(root), clock=lambda: FIXED)).run_id
+    assert first != second
+
+
 def test_a_run_is_never_overwritten_and_tampering_shows(root: Path) -> None:
     config = _config(root)
     result = asyncio.run(evaluate(config, run_id="once", clock=lambda: FIXED))
