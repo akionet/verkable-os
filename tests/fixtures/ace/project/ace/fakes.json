@@ -1,0 +1,142 @@
+{
+  "evaluator": {
+    "t01": {
+      "diagnosis": "agreed",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "t02": {
+      "diagnosis": "routed to sales, the human chose billing",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "human correction",
+          "scope_hint": "billing",
+          "text": "Route tickets like this to billing."
+        }
+      ],
+      "rule_tags": []
+    },
+    "t03": {
+      "diagnosis": "agreed",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "t04": {
+      "diagnosis": "agreed",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "t05": {
+      "diagnosis": "routed to technical, the human chose on-call",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "human correction",
+          "scope_hint": "technical",
+          "text": "Route tickets like this to on-call."
+        }
+      ],
+      "rule_tags": []
+    },
+    "t06": {
+      "diagnosis": "agreed",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "t07": {
+      "diagnosis": "agreed",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "t08": {
+      "diagnosis": "agreed",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "t09": {
+      "diagnosis": "agreed",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "t10": {
+      "diagnosis": "agreed",
+      "lessons": [],
+      "rule_tags": []
+    },
+    "t11": {
+      "diagnosis": "routed to billing, the human chose sales",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "human correction",
+          "scope_hint": "sales",
+          "text": "Route tickets like this to sales."
+        }
+      ],
+      "rule_tags": []
+    },
+    "t12": {
+      "diagnosis": "routed to technical, the human chose on-call",
+      "lessons": [
+        {
+          "kind": "prefer",
+          "reason": "human correction",
+          "scope_hint": "technical",
+          "text": "Route tickets like this to on-call."
+        }
+      ],
+      "rule_tags": []
+    }
+  },
+  "generator": {
+    "t01": {
+      "queue": "billing",
+      "reason": "scripted"
+    },
+    "t02": {
+      "queue": "sales",
+      "reason": "scripted"
+    },
+    "t03": {
+      "queue": "billing",
+      "reason": "scripted"
+    },
+    "t04": {
+      "queue": "on-call",
+      "reason": "scripted"
+    },
+    "t05": {
+      "queue": "technical",
+      "reason": "scripted"
+    },
+    "t06": {
+      "queue": "technical",
+      "reason": "scripted"
+    },
+    "t07": {
+      "queue": "sales",
+      "reason": "scripted"
+    },
+    "t08": {
+      "queue": "billing",
+      "reason": "scripted"
+    },
+    "t09": {
+      "queue": "billing",
+      "reason": "scripted"
+    },
+    "t10": {
+      "queue": "technical",
+      "reason": "scripted"
+    },
+    "t11": {
+      "queue": "billing",
+      "reason": "scripted"
+    },
+    "t12": {
+      "queue": "technical",
+      "reason": "scripted"
+    }
+  }
+}

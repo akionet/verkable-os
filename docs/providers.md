@@ -24,6 +24,7 @@ Bedrock) work without special handling.
 |---|---|---|
 | `fake` | — | none — **the default** |
 | `anthropic` | `anthropic` | `--extra anthropic` |
+| `xai` | `xai` | `--extra xai` |
 | `bedrock` | `bedrock_converse` | `--extra bedrock` |
 | `vertex` | `google_vertexai` | `--extra vertex` |
 

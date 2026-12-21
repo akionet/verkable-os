@@ -41,6 +41,7 @@ navigator-orchestrator = "navigator_orchestrator.sdk.cli:main"
 vertex = ["langchain-google-vertexai>=2.0"]   # Gemini on Vertex — UAT
 bedrock = ["langchain-aws>=0.2"]              # Claude on Bedrock — golive
 anthropic = ["langchain-anthropic>=0.3"]
+xai = ["langchain-xai>=0.2"]                  # Grok; ACE replays a Grok recommender
 postgres = ["psycopg[binary,pool]>=3.2", "langgraph-checkpoint-postgres>=2.0"]
 langfuse = ["langfuse>=2.50"]
 server = ["uvicorn>=0.30"]
@@ -76,6 +77,9 @@ markers = [
     "ACE-001-A1-01: an invalid playbook is rejected with the failing path",
     "ACE-001-A1-02: a case selects its scope, ancestor and global rules only",
     "ACE-001-A1-03: retired and candidate rules are never selected",
+    "ACE-001-A2-01: a hermetic run reproduces the same ledger byte for byte",
+    "ACE-001-A2-02: an example whose source hash differs is excluded and listed",
+    "ACE-001-A2-03: holdout examples are never shown to the evaluator",
 
     "live: hits a real model provider; skipped unless LIVE_LLM=true",
     # Traceability tags (SPEC-AIP-002 §2). Registered so `-m` selection works

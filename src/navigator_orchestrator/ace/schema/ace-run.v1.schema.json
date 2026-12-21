@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verkable.dev/schemas/ace-run.v1.schema.json",
+  "title": "verkable.ace-run/1",
+  "description": "run.json, the manifest of one immutable ACE run directory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "run_id", "mode", "created_at", "harness", "project", "playbook", "seed", "holdout", "answer_field", "agents", "dataset", "files"],
+  "properties": {
+    "schema": {"const": "verkable.ace-run/1"},
+    "run_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+    "mode": {"enum": ["eval", "train"]},
+    "created_at": {"type": "string"},
+    "harness": {"type": "string"},
+    "project": {
+      "type": "object",
+      "required": ["workflow", "task"],
+      "properties": {"workflow": {"type": "string"}, "task": {"type": "string"}}
+    },
+    "playbook": {
+      "type": "object",
+      "required": ["path", "version", "sha256"],
+      "properties": {"path": {"type": "string"}, "version": {"type": "integer"}, "sha256": {"type": "string"}}
+    },
+    "seed": {"type": "integer"},
+    "holdout": {"type": "number", "minimum": 0, "maximum": 1},
+    "answer_field": {"type": "string"},
+    "agents": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["model", "prompt", "prompt_sha256"],
+        "properties": {
+          "model": {"type": "string"},
+          "temperature": {"type": ["number", "null"]},
+          "prompt": {"type": "string"},
+          "prompt_sha256": {"type": "string"},
+          "output_schema_sha256": {"type": "string"}
+        }
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "required": ["examples", "excluded", "train", "holdout", "sha256"],
+      "properties": {
+        "examples": {"type": "integer"},
+        "excluded": {"type": "integer"},
+        "train": {"type": "integer"},
+        "holdout": {"type": "integer"},
+        "sha256": {"type": "string"}
+      }
+    },
+    "files": {"type": "object", "additionalProperties": {"type": "string"}, "description": "file name → sha256 of every other file in the run directory"}
+  }
+}

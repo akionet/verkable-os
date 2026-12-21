@@ -10,6 +10,7 @@ port a config change rather than a rewrite.
 | `vertex:`             | `google_vertexai`   | Gemini on Vertex AI      | UAT (GCP)    |
 | `bedrock:`            | `bedrock_converse`  | Claude on Amazon Bedrock | golive (AWS) |
 | `anthropic:`          | `anthropic`         | Claude, first-party API  | escape hatch |
+| `xai:`                | `xai`               | Grok, first-party API    | ACE replay   |
 | `fake:`               | —                   | deterministic, offline   | **the default** |
 
 LangChain owns the per-provider adapters, request translation and usage
@@ -42,6 +43,7 @@ PROVIDER_ALIASES: dict[str, str] = {
     "vertex": "google_vertexai",
     "bedrock": "bedrock_converse",
     "anthropic": "anthropic",
+    "xai": "xai",
 }
 
 
