@@ -80,6 +80,8 @@ markers = [
     "ACE-001-A2-01: a hermetic run reproduces the same ledger byte for byte",
     "ACE-001-A2-02: an example whose source hash differs is excluded and listed",
     "ACE-001-A2-03: holdout examples are never shown to the evaluator",
+    "ACE-001-A3-01: a candidate that lowers holdout agreement below the baseline is rejected with the metrics",
+    "ACE-001-A3-02: the curator only changes the playbook through delta operations that cite evidence",
 
     "live: hits a real model provider; skipped unless LIVE_LLM=true",
     # Traceability tags (SPEC-AIP-002 §2). Registered so `-m` selection works

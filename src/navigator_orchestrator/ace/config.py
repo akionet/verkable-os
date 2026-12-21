@@ -7,7 +7,7 @@ A project opts into ACE by adding a table to its `navigator-orchestrator.toml`:
 task         = "ticket-routing"
 playbook     = "ace/playbook.yaml"
 adapter      = "ace/dataset.py"      # defines examples(root) -> iterable of ace-example/1
-agents       = "ace/agents"          # generator.yaml, evaluator.yaml (curator.yaml in A3)
+agents       = "ace/agents"          # generator.yaml, evaluator.yaml, curator.yaml (for train)
 prompts      = "ace/prompts"         # <id>/<version>.md, as everywhere else
 runs         = "ace/runs"            # where immutable run directories are written
 answer_field = "choice"              # the field the human answer and the generator share
@@ -15,6 +15,15 @@ seed         = 7
 holdout      = 0.25
 model        = "fake:local"          # default for agents that do not name one
 fakes        = "ace/fakes.json"      # scripted answers for fake: models, keyed by role and example
+
+# training (`ace train`) and the promotion check
+epochs         = 1
+batch_size     = 4       # examples per curator call; deltas apply after each batch
+dedup          = 0.6     # token Jaccard at or above which a new rule is a duplicate
+min_scope_n    = 3       # scopes with fewer holdout examples are not checked on their own
+max_scope_drop = 0.1     # the most a checked scope's holdout agreement may fall
+min_examples   = 0       # data floor: below it a run is report-only
+min_disagreed  = 0
 ```
 
 Every path is relative to the project root. Adding ACE to a workflow is adding
@@ -35,6 +44,8 @@ from typing import Any
 import yaml
 
 ROLES = ("generator", "evaluator")
+#: Loaded when its file exists; `ace train` requires it, `ace eval` ignores it.
+OPTIONAL_ROLES = ("curator",)
 
 
 class AceConfigError(ValueError):
@@ -65,7 +76,23 @@ class AceConfig:
     holdout: float = 0.25
     model: str | None = None
     fakes: Path | None = None
+    epochs: int = 1
+    batch_size: int = 4
+    dedup: float = 0.6
+    min_scope_n: int = 3
+    max_scope_drop: float = 0.1
+    min_examples: int = 0
+    min_disagreed: int = 0
     agents: Mapping[str, AgentConfig] = field(default_factory=dict)
+
+    def policy(self) -> dict[str, Any]:
+        """The promotion thresholds, recorded in every training run."""
+        return {
+            "min_scope_n": self.min_scope_n,
+            "max_scope_drop": self.max_scope_drop,
+            "min_examples": self.min_examples,
+            "min_disagreed": self.min_disagreed,
+        }
 
     def rel(self, path: Path) -> str:
         """A project-relative POSIX path for the ledger (never an absolute path)."""
@@ -84,6 +111,20 @@ def _path(root: Path, raw: Mapping[str, Any], key: str, default: str | None = No
     if not isinstance(value, str) or not value:
         raise AceConfigError(f"[ace] {key} must be a path relative to the project")
     return (root / value).resolve()
+
+
+def _count(raw: Mapping[str, Any], key: str, default: int, minimum: int) -> int:
+    value = raw.get(key, default)
+    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
+        raise AceConfigError(f"[ace] {key} must be an integer >= {minimum}")
+    return value
+
+
+def _fraction(raw: Mapping[str, Any], key: str, default: float) -> float:
+    value = raw.get(key, default)
+    if not isinstance(value, int | float) or isinstance(value, bool) or not 0 <= value <= 1:
+        raise AceConfigError(f"[ace] {key} must be a fraction in [0, 1]")
+    return float(value)
 
 
 def parse_ace(root: Path, raw: Mapping[str, Any] | None) -> AceConfig:
@@ -120,8 +161,18 @@ def parse_ace(root: Path, raw: Mapping[str, Any] | None) -> AceConfig:
         holdout=float(holdout),
         model=model,
         fakes=_path(root, raw, "fakes") if raw.get("fakes") else None,
+        epochs=_count(raw, "epochs", 1, 1),
+        batch_size=_count(raw, "batch_size", 4, 1),
+        dedup=_fraction(raw, "dedup", 0.6),
+        min_scope_n=_count(raw, "min_scope_n", 3, 1),
+        max_scope_drop=_fraction(raw, "max_scope_drop", 0.1),
+        min_examples=_count(raw, "min_examples", 0, 0),
+        min_disagreed=_count(raw, "min_disagreed", 0, 0),
     )
     agents = {role: load_agent(root, agents_dir / f"{role}.yaml", role) for role in ROLES}
+    for role in OPTIONAL_ROLES:
+        if (agents_dir / f"{role}.yaml").is_file():
+            agents[role] = load_agent(root, agents_dir / f"{role}.yaml", role)
     return AceConfig(**{**_fields(config), "agents": agents})
 
 

@@ -1,0 +1,129 @@
+# Candidate playbook from ACE run golden. Review diff.md in the same run.
+# It is not live until a human merges it.
+schema: verkable.ace-playbook/1
+workflow: support-desk
+task: ticket-routing
+version: 4
+promoted_from_run: golden
+select:
+  max_rules: 10
+scopes:
+- id: global
+- id: billing
+  parent: global
+  when:
+    area: billing
+  description: Billing tickets
+- id: billing-refunds
+  parent: billing
+  when:
+    all:
+    - intent: refund
+    - not:
+        plan: free
+  description: Refund requests on a paid plan
+- id: outages
+  parent: global
+  when:
+    any:
+    - severity:
+        in:
+        - high
+        - critical
+    - tags:
+        contains: outage
+  description: Service outages
+- id: billing-disputes
+  parent: billing
+  status: candidate
+  when:
+    intent: dispute
+  description: Proposed by the curator, not yet approved
+- id: sales
+  parent: global
+  status: candidate
+  when:
+    area: sales
+  description: Sales tickets
+rules:
+- id: R-1
+  scope_id: global
+  kind: context
+  text: Read the whole ticket thread before routing.
+  status: active
+  helpful: 4
+- id: R-2
+  scope_id: billing
+  kind: prefer
+  text: Route invoice and refund questions to the billing queue, not general support or sales.
+  status: active
+  helpful: 8
+  harmful: 1
+  evidence:
+  - t02
+  - t08
+  - t09
+  updated_in: 4
+- id: R-3
+  scope_id: billing-refunds
+  kind: check
+  text: Check the purchase date against the refund window before escalating.
+  status: active
+  helpful: 4
+  evidence:
+  - ex-004
+  - ex-009
+  - t01
+  updated_in: 4
+- id: R-4
+  scope_id: billing-refunds
+  kind: avoid
+  text: Avoid promising a refund in the routing note.
+  status: active
+  helpful: 6
+  evidence:
+  - t09
+  updated_in: 4
+- id: R-5
+  scope_id: billing
+  kind: context
+  text: An earlier rule that the curator retired.
+  status: retired
+- id: R-6
+  scope_id: billing-refunds
+  kind: prefer
+  text: A candidate rule awaiting approval.
+  status: candidate
+- id: R-7
+  scope_id: outages
+  kind: prefer
+  text: Send outages to the on-call queue first.
+  status: active
+- id: R-8
+  scope_id: billing-disputes
+  kind: prefer
+  text: Active rule under a candidate scope; never selected until the scope is approved.
+  status: active
+- id: R-9
+  scope_id: outages
+  kind: prefer
+  text: When a ticket reports an outage, route it to on-call even if it reads as a technical question.
+  reason: the human moved an outage report from technical to on-call
+  status: active
+  helpful: 1
+  harmful: 0
+  evidence:
+  - t05
+  added_in: 4
+  updated_in: 4
+- id: R-10
+  scope_id: sales
+  kind: prefer
+  text: Route quote and upgrade requests to sales, not billing.
+  status: active
+  helpful: 0
+  harmful: 0
+  evidence:
+  - t11
+  added_in: 4
+  updated_in: 4

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verkable.dev/schemas/ace-curation.v1.schema.json",
+  "title": "verkable.ace-curation/1",
+  "description": "The curator's answer for one mini-batch: a list of proposed delta operations. Each operation is checked on its own against verkable.ace-delta/1, so one malformed operation is dropped without losing the rest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["operations"],
+  "properties": {
+    "notes": {"type": "string"},
+    "operations": {"type": "array", "items": {"type": "object"}}
+  }
+}

@@ -58,7 +58,7 @@ def _example(ident: str, *, original: str | None, human: str) -> Example:
 def test_the_fixture_project_parses(root: Path) -> None:
     config = _config(root)
     assert config.task == "ticket-routing" and config.answer_field == "queue"
-    assert set(config.agents) == {"generator", "evaluator"}
+    assert set(config.agents) == {"generator", "evaluator", "curator"}
     assert config.agents["generator"].output_schema is not None
     assert config.rel(config.playbook) == "ace/playbook.yaml"
 

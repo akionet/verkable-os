@@ -110,4 +110,6 @@ jobs:
           for id in 01 02 03 04 05 06 07; do check "F-AIP-R0-$id"; done
           # R1 — durable runs + HITL resume (SPEC-AIP-003)
           for id in 01 02 03 04 05 06; do check "F-AIP-R1-$id"; done
+          # ACE-001 — offline context-engineering harness
+          for id in A1-01 A1-02 A1-03 A2-01 A2-02 A2-03 A3-01 A3-02; do check "ACE-001-$id"; done
           exit $missing

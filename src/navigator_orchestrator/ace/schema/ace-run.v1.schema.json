@@ -50,6 +50,38 @@
         "sha256": {"type": "string"}
       }
     },
-    "files": {"type": "object", "additionalProperties": {"type": "string"}, "description": "file name → sha256 of every other file in the run directory"}
-  }
+    "files": {"type": "object", "additionalProperties": {"type": "string"}, "description": "file name → sha256 of every other file in the run directory"},
+    "train": {
+      "description": "Training settings (mode train only).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["epochs", "batch_size", "dedup"],
+      "properties": {
+        "epochs": {"type": "integer", "minimum": 1},
+        "batch_size": {"type": "integer", "minimum": 1},
+        "dedup": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "policy": {
+      "description": "The promotion thresholds the candidate was checked against (mode train only). `ace promote --check` uses these, never the project's current ones.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min_scope_n", "max_scope_drop", "min_examples", "min_disagreed"],
+      "properties": {
+        "min_scope_n": {"type": "integer", "minimum": 1},
+        "max_scope_drop": {"type": "number", "minimum": 0, "maximum": 1},
+        "min_examples": {"type": "integer", "minimum": 0},
+        "min_disagreed": {"type": "integer", "minimum": 0}
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "sha256"],
+      "properties": {"version": {"type": "integer"}, "sha256": {"type": "string"}}
+    },
+    "promotion": {"enum": ["proposed", "rejected", "report-only"]}
+  },
+  "if": {"properties": {"mode": {"const": "train"}}},
+  "then": {"required": ["train", "policy", "candidate", "promotion"]}
 }

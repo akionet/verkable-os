@@ -1,4 +1,4 @@
-"""The offline ACE evaluation run (ACE-001 A2).
+"""The offline ACE runs: evaluation (ACE-001 A2) and training (A3).
 
 `evaluate` loads a project's dataset, verifies it, splits it, and:
 
@@ -7,6 +7,14 @@
 - on **train**, runs the generator and then the evaluator, recording each
   reflection for the curator (A3). Holdout examples never reach the evaluator.
 
+`train` adds the curator: after each mini-batch of training examples, the
+evaluator's rule tags and the curator's proposed operations are applied to the
+playbook (see `curator.py`), and the next batch is generated with the result.
+At the end the holdout is scored again with the candidate, the promotion check
+decides `proposed`, `rejected` or `report-only`, and the run directory holds the
+candidate playbook and `diff.md` for a human to review. Nothing writes the
+project's playbook.
+
 A failed call is that example's outcome, recorded with its error; the run
 carries on (batches return outcomes, not results: DESIGN-RUN-001 §2.4).
 Examples are processed one at a time in id order, so a run is reproducible.
@@ -14,19 +22,25 @@ Examples are processed one at a time in id order, so a run is reproducible.
 
 from __future__ import annotations
 
+import copy
 import hashlib
-from collections.abc import Callable, Mapping
+import random
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from navigator_orchestrator.ace.agents import AgentError, Agents, ClientFactory, default_factory
-from navigator_orchestrator.ace.config import AceConfig, load_adapter
+from navigator_orchestrator.ace.config import AceConfig, AceConfigError, load_adapter
+from navigator_orchestrator.ace.curator import Curation, curator_inputs, tags_from
 from navigator_orchestrator.ace.dataset import Dataset, Example, canonical, collect, sha256_text
 from navigator_orchestrator.ace.ledger import dump, jsonl, write_run
-from navigator_orchestrator.ace.playbook import Playbook, load_playbook
+from navigator_orchestrator.ace.playbook import Playbook, load_playbook, parse_playbook
+from navigator_orchestrator.ace.promote import check, compare_scopes, holdout_scores, render_diff
 from navigator_orchestrator.ace.selection import select
 from navigator_orchestrator.ace.split import Split, agrees, split, stratum
 from navigator_orchestrator.engine.prompts import PromptRegistry
@@ -39,6 +53,10 @@ class RunResult:
     run_id: str
     path: Path
     metrics: Mapping[str, Any]
+
+
+EVAL_ROLES = ("generator", "evaluator")
+TRAIN_ROLES = ("generator", "evaluator", "curator")
 
 
 def harness_version() -> str:
@@ -94,11 +112,14 @@ async def _row(
     side: str,
     reflect: bool,
     field: str,
+    phase: str,
+    epoch: int = 0,
 ) -> dict[str, Any]:
     chosen = select(playbook, example.facts)
     original = example.original.get(field) if example.original else None
     row: dict[str, Any] = {
-        "epoch": 0,
+        "epoch": epoch,
+        "phase": phase,
         "example_id": example.id,
         "split": side,
         "stratum": stratum(example, field),
@@ -132,6 +153,131 @@ def _run_id(clock_now: datetime, fingerprint: str) -> str:
     return f"{clock_now.strftime('%Y%m%dT%H%M%SZ')}-{fingerprint[:8]}"
 
 
+@dataclass(slots=True)
+class _Prepared:
+    playbook: Playbook
+    playbook_text: str
+    dataset: Dataset
+    examples: Sequence[Example]
+    parts: Split
+    prompts: PromptRegistry
+    agents: Agents
+    seed: int
+
+
+def _prepare(
+    config: AceConfig,
+    *,
+    seed: int | None,
+    limit: int | None,
+    factory: ClientFactory | None,
+    roles: Sequence[str],
+) -> _Prepared:
+    playbook = load_playbook(config.playbook)
+    dataset: Dataset = collect(load_adapter(config)(config.root), config.root, config.answer_field)
+    examples = dataset.examples[:limit] if limit else dataset.examples
+    use_seed = config.seed if seed is None else seed
+    parts = split(examples, seed=use_seed, holdout=config.holdout, answer_field=config.answer_field)
+    prompts = PromptRegistry.from_dir(config.prompts_dir)
+    prompts.validate_all(agent.prompt for role, agent in config.agents.items() if role in roles)
+    return _Prepared(
+        playbook=playbook,
+        playbook_text=config.playbook.read_text(encoding="utf-8-sig"),
+        dataset=dataset,
+        examples=sorted(examples, key=lambda e: e.id),
+        parts=parts,
+        prompts=prompts,
+        agents=Agents(config, prompts, factory or default_factory(config)),
+        seed=use_seed,
+    )
+
+
+def _dataset_doc(prep: _Prepared, field: str) -> dict[str, Any]:
+    return {
+        "examples": [
+            {
+                "id": e.id,
+                "inputs_sha256": e.inputs_sha256,
+                "split": prep.parts.side(e.id),
+                "stratum": stratum(e, field),
+            }
+            for e in prep.examples
+        ],
+        "excluded": [{"id": x.id, "reason": x.reason} for x in prep.dataset.excluded],
+    }
+
+
+def _agent_records(
+    config: AceConfig, prep: _Prepared, roles: Sequence[str]
+) -> dict[str, dict[str, Any]]:
+    return {
+        role: {
+            "model": _model_label(config, role),
+            "temperature": agent.temperature,
+            "prompt": agent.prompt,
+            "prompt_sha256": prep.agents.prompt_sha256(role),
+            **(
+                {"output_schema_sha256": sha256_text(canonical(agent.output_schema))}
+                if agent.output_schema is not None
+                else {}
+            ),
+        }
+        for role, agent in sorted(config.agents.items())
+        if role in roles
+    }
+
+
+def _prompt_files(config: AceConfig, prep: _Prepared, roles: Sequence[str]) -> dict[str, str]:
+    files = {}
+    for role, agent in sorted(config.agents.items()):
+        if role in roles:
+            prompt = prep.prompts.load(agent.prompt)
+            files[f"prompts/{prompt.id}@{prompt.version}.md"] = prompt.template.replace(
+                "\r\n", "\n"
+            )
+    return files
+
+
+def _fingerprint(parts: Mapping[str, Any]) -> str:
+    return hashlib.sha256(canonical(parts).encode()).hexdigest()
+
+
+def _manifest(
+    config: AceConfig,
+    prep: _Prepared,
+    *,
+    rid: str,
+    mode: str,
+    now: datetime,
+    agents: Mapping[str, Any],
+    dataset_sha256: str,
+) -> dict[str, Any]:
+    return {
+        "schema": "verkable.ace-run/1",
+        "run_id": rid,
+        "mode": mode,
+        "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "harness": harness_version(),
+        "project": {"workflow": prep.playbook.workflow, "task": config.task},
+        "playbook": {
+            "path": config.rel(config.playbook),
+            "version": prep.playbook.version,
+            "sha256": sha256_text(prep.playbook_text),
+        },
+        "seed": prep.seed,
+        "holdout": config.holdout,
+        "answer_field": config.answer_field,
+        "agents": agents,
+        "dataset": {
+            "examples": len(prep.examples),
+            "excluded": len(prep.dataset.excluded),
+            "train": len(prep.parts.train),
+            "holdout": len(prep.parts.holdout),
+            "sha256": dataset_sha256,
+        },
+    }
+
+
 async def evaluate(
     config: AceConfig,
     *,
@@ -144,100 +290,285 @@ async def evaluate(
 ) -> RunResult:
     """Run the baseline evaluation and write one immutable run directory."""
     now = (clock or (lambda: datetime.now(UTC)))()
-    playbook = load_playbook(config.playbook)
-    dataset: Dataset = collect(load_adapter(config)(config.root), config.root, config.answer_field)
-    examples = dataset.examples[:limit] if limit else dataset.examples
-    use_seed = config.seed if seed is None else seed
-    parts: Split = split(
-        examples, seed=use_seed, holdout=config.holdout, answer_field=config.answer_field
-    )
-
-    prompts = PromptRegistry.from_dir(config.prompts_dir)
-    prompts.validate_all(agent.prompt for agent in config.agents.values())
-    agents = Agents(config, prompts, factory or default_factory(config))
-
+    prep = _prepare(config, seed=seed, limit=limit, factory=factory, roles=EVAL_ROLES)
     rows: list[dict[str, Any]] = []
-    for example in sorted(examples, key=lambda e: e.id):
-        side = parts.side(example.id)
+    for example in prep.examples:
+        side = prep.parts.side(example.id)
         rows.append(
             await _row(
-                agents, playbook, example, side=side, reflect=reflect, field=config.answer_field
+                prep.agents,
+                prep.playbook,
+                example,
+                side=side,
+                reflect=reflect,
+                field=config.answer_field,
+                phase="baseline" if side == "holdout" else "train",
             )
         )
 
-    dataset_doc = {
-        "examples": [
-            {
-                "id": e.id,
-                "inputs_sha256": e.inputs_sha256,
-                "split": parts.side(e.id),
-                "stratum": stratum(e, config.answer_field),
-            }
-            for e in sorted(examples, key=lambda e: e.id)
-        ],
-        "excluded": [{"id": x.id, "reason": x.reason} for x in dataset.excluded],
-    }
-    metrics = _metrics(rows, playbook)
-    playbook_text = config.playbook.read_text(encoding="utf-8-sig")
+    dataset_doc = _dataset_doc(prep, config.answer_field)
+    metrics = _metrics(rows, prep.playbook)
     files = {
         "dataset.json": dump(dataset_doc),
         "trace.jsonl": jsonl(rows),
         "metrics.json": dump(metrics),
-        "playbook.yaml": playbook_text.replace("\r\n", "\n"),
+        "playbook.yaml": prep.playbook_text.replace("\r\n", "\n"),
+        **_prompt_files(config, prep, EVAL_ROLES),
     }
-    for _role, agent in sorted(config.agents.items()):
-        prompt = prompts.load(agent.prompt)
-        files[f"prompts/{prompt.id}@{prompt.version}.md"] = prompt.template.replace("\r\n", "\n")
-
-    agent_records = {
-        role: {
-            "model": _model_label(config, role),
-            "temperature": agent.temperature,
-            "prompt": agent.prompt,
-            "prompt_sha256": agents.prompt_sha256(role),
-            **(
-                {"output_schema_sha256": sha256_text(canonical(agent.output_schema))}
-                if agent.output_schema is not None
-                else {}
-            ),
+    agent_records = _agent_records(config, prep, EVAL_ROLES)
+    fingerprint = _fingerprint(
+        {
+            "seed": prep.seed,
+            "dataset": dataset_doc,
+            "playbook": sha256_text(prep.playbook_text),
+            "agents": agent_records,
+            "reflect": reflect,
         }
-        for role, agent in sorted(config.agents.items())
-    }
-    fingerprint = hashlib.sha256(
-        canonical(
-            {
-                "seed": use_seed,
-                "dataset": dataset_doc,
-                "playbook": sha256_text(playbook_text),
-                "agents": agent_records,
-                "reflect": reflect,
-            }
-        ).encode()
-    ).hexdigest()
+    )
     rid = run_id or _run_id(now, fingerprint)
-    manifest = {
-        "schema": "verkable.ace-run/1",
-        "run_id": rid,
-        "mode": "eval",
-        "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "harness": harness_version(),
-        "project": {"workflow": playbook.workflow, "task": config.task},
-        "playbook": {
-            "path": config.rel(config.playbook),
-            "version": playbook.version,
-            "sha256": sha256_text(playbook_text),
-        },
-        "seed": use_seed,
-        "holdout": config.holdout,
-        "answer_field": config.answer_field,
-        "agents": agent_records,
-        "dataset": {
-            "examples": len(examples),
-            "excluded": len(dataset.excluded),
-            "train": len(parts.train),
-            "holdout": len(parts.holdout),
-            "sha256": sha256_text(files["dataset.json"]),
-        },
-    }
+    manifest = _manifest(
+        config,
+        prep,
+        rid=rid,
+        mode="eval",
+        now=now,
+        agents=agent_records,
+        dataset_sha256=sha256_text(files["dataset.json"]),
+    )
     path = write_run(config.runs_dir, rid, manifest, files)
     return RunResult(rid, path, metrics)
+
+
+@dataclass(frozen=True, slots=True)
+class TrainResult:
+    run_id: str
+    path: Path
+    metrics: Mapping[str, Any]
+
+    @property
+    def status(self) -> str:
+        status: str = self.metrics["promotion"]["status"]
+        return status
+
+
+def _batches(ids: list[str], size: int) -> list[list[str]]:
+    return [ids[i : i + size] for i in range(0, len(ids), size)]
+
+
+def candidate_yaml(raw: Mapping[str, Any], run_id: str) -> str:
+    header = (
+        f"# Candidate playbook from ACE run {run_id}. Review diff.md in the same run.\n"
+        "# It is not live until a human merges it.\n"
+    )
+    return header + yaml.safe_dump(dict(raw), sort_keys=False, allow_unicode=True, width=100)
+
+
+async def _train_batch(
+    prep: _Prepared,
+    config: AceConfig,
+    raw: dict[str, Any],
+    batch: Sequence[str],
+    *,
+    epoch: int,
+    key: str,
+    version: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """Generate and reflect on one mini-batch, then curate: (rows, outcomes, new raw)."""
+    field = config.answer_field
+    by_id = {e.id: e for e in prep.examples}
+    current = parse_playbook(raw)
+    batch_rows = []
+    for example_id in batch:
+        row = await _row(
+            prep.agents, current, by_id[example_id],
+            side="train", reflect=True, field=field, phase="train", epoch=epoch,
+        )  # fmt: skip
+        row["batch"] = key
+        batch_rows.append(row)
+
+    reflected = [r for r in batch_rows if "reflection" in r]
+    curation = Curation(raw, version=version, allowed_evidence=frozenset(batch), dedup=config.dedup)
+    curation.apply_all(
+        tags_from([(r["example_id"], r["reflection"]) for r in reflected]), source="harness"
+    )
+    curate_row: dict[str, Any] = {
+        "epoch": epoch,
+        "phase": "curate",
+        "batch": key,
+        "examples": sorted(batch),
+    }
+    if reflected:
+        facts = {r["example_id"]: by_id[r["example_id"]].facts for r in reflected}
+        try:
+            answer = await prep.agents.curate(
+                key, curator_inputs(curation.raw, reflected, facts, field)
+            )
+            curation.apply_all(answer["operations"])
+        except AgentError as exc:
+            curate_row["error"] = str(exc)
+    curate_row["operations"] = [o.as_dict() for o in curation.outcomes]
+    outcomes = [{"batch": key, **o.as_dict()} for o in curation.outcomes]
+    return [*batch_rows, curate_row], outcomes, curation.raw
+
+
+async def train(
+    config: AceConfig,
+    *,
+    run_id: str | None = None,
+    seed: int | None = None,
+    epochs: int | None = None,
+    batch_size: int | None = None,
+    limit: int | None = None,
+    factory: ClientFactory | None = None,
+    clock: Clock | None = None,
+) -> TrainResult:
+    """Train a candidate playbook offline and write one immutable run directory."""
+    if "curator" not in config.agents:
+        raise AceConfigError(
+            f"ace train needs a curator agent: add {config.rel(config.agents_dir)}/curator.yaml"
+        )
+    for name, value in (("epochs", epochs), ("batch_size", batch_size)):
+        if value is not None and value < 1:
+            raise AceConfigError(f"{name} must be at least 1, got {value}")
+    now = (clock or (lambda: datetime.now(UTC)))()
+    prep = _prepare(config, seed=seed, limit=limit, factory=factory, roles=TRAIN_ROLES)
+    field = config.answer_field
+    use_epochs = config.epochs if epochs is None else epochs
+    use_batch = config.batch_size if batch_size is None else batch_size
+
+    dataset_doc = _dataset_doc(prep, field)
+    agent_records = _agent_records(config, prep, TRAIN_ROLES)
+    settings = {"epochs": use_epochs, "batch_size": use_batch, "dedup": config.dedup}
+    fingerprint = _fingerprint(
+        {
+            "mode": "train",
+            "seed": prep.seed,
+            "dataset": dataset_doc,
+            "playbook": sha256_text(prep.playbook_text),
+            "agents": agent_records,
+            "train": settings,
+            "policy": config.policy(),
+        }
+    )
+    rid = run_id or _run_id(now, fingerprint)
+    version = prep.playbook.version + 1
+
+    rows: list[dict[str, Any]] = []
+    for example in prep.parts.holdout:
+        rows.append(
+            await _row(
+                prep.agents, prep.playbook, example,
+                side="holdout", reflect=False, field=field, phase="baseline",
+            )
+        )  # fmt: skip
+
+    base_raw = copy.deepcopy(dict(prep.playbook.raw))
+    raw: dict[str, Any] = copy.deepcopy(base_raw)
+    outcomes: list[dict[str, Any]] = []
+    batches = 0
+    for epoch in range(1, use_epochs + 1):
+        order = sorted(e.id for e in prep.parts.train)
+        # Not security: a reproducible order is the point.
+        random.Random(f"{prep.seed}:epoch:{epoch}").shuffle(order)  # noqa: S311
+        for index, batch in enumerate(_batches(order, use_batch), 1):
+            batches += 1
+            batch_rows, batch_outcomes, raw = await _train_batch(
+                prep, config, raw, batch, epoch=epoch, key=f"e{epoch}-b{index}", version=version
+            )
+            rows.extend(batch_rows)
+            outcomes.extend(batch_outcomes)
+
+    raw["version"] = version
+    raw["promoted_from_run"] = rid
+    candidate = parse_playbook(raw)
+    for example in prep.parts.holdout:
+        rows.append(
+            await _row(
+                prep.agents, candidate, example,
+                side="holdout", reflect=False, field=field, phase="candidate",
+            )
+        )  # fmt: skip
+
+    metrics = _train_metrics(rows, prep, outcomes, field=field, epochs=use_epochs, batches=batches)
+    metrics["changes"] = _changed(base_raw, raw)
+    metrics["promotion"] = check(metrics, config.policy())
+    candidate_text = candidate_yaml(raw, rid)
+    files = {
+        "dataset.json": dump(dataset_doc),
+        "trace.jsonl": jsonl(rows),
+        "metrics.json": dump(metrics),
+        "playbook.yaml": prep.playbook_text.replace("\r\n", "\n"),
+        "playbook.candidate.yaml": candidate_text,
+        "diff.md": render_diff(base_raw, raw, outcomes, metrics, rid),
+        **_prompt_files(config, prep, TRAIN_ROLES),
+    }
+    manifest = _manifest(
+        config,
+        prep,
+        rid=rid,
+        mode="train",
+        now=now,
+        agents=agent_records,
+        dataset_sha256=sha256_text(files["dataset.json"]),
+    )
+    manifest.update(
+        {
+            "train": settings,
+            "policy": config.policy(),
+            "candidate": {"version": version, "sha256": sha256_text(candidate_text)},
+            "promotion": metrics["promotion"]["status"],
+        }
+    )
+    path = write_run(config.runs_dir, rid, manifest, files)
+    return TrainResult(rid, path, metrics)
+
+
+def _changed(base: Mapping[str, Any], raw: Mapping[str, Any]) -> bool:
+    return bool(base["scopes"] != raw["scopes"] or base["rules"] != raw["rules"])
+
+
+def _train_metrics(
+    rows: Sequence[Mapping[str, Any]],
+    prep: _Prepared,
+    outcomes: Sequence[Mapping[str, Any]],
+    *,
+    field: str,
+    epochs: int,
+    batches: int,
+) -> dict[str, Any]:
+    baseline = holdout_scores([r for r in rows if r["phase"] == "baseline"])
+    candidate = holdout_scores([r for r in rows if r["phase"] == "candidate"])
+    original = [r for r in rows if r["phase"] == "baseline" and r["original_agreed"] is not None]
+    original_agreed = sum(1 for r in original if r["original_agreed"])
+    trained = [r for r in rows if r["phase"] == "train"]
+    counts = {name: 0 for name in ("applied", "dedup", "dropped")}
+    for outcome in outcomes:
+        counts[outcome["outcome"]] += 1
+    return {
+        "mode": "train",
+        "base_version": prep.playbook.version,
+        "candidate_version": prep.playbook.version + 1,
+        "data": {
+            "examples": len(prep.examples),
+            "disagreed": sum(1 for e in prep.examples if stratum(e, field) == "disagreed"),
+            "train": len(prep.parts.train),
+            "holdout": len(prep.parts.holdout),
+        },
+        "baseline": baseline,
+        "candidate": candidate,
+        "original": {
+            "n": len(original),
+            "agreed": original_agreed,
+            "rate": _rate(original_agreed, len(original)),
+        },
+        "per_scope": compare_scopes(baseline, candidate),
+        "train": {
+            "epochs": epochs,
+            "batches": batches,
+            "rows": len(trained),
+            "failed": sum(1 for r in trained if "error" in r),
+            "reflections": sum(1 for r in trained if "reflection" in r),
+            "curator_failures": sum(1 for r in rows if r["phase"] == "curate" and "error" in r),
+            "operations": counts,
+        },
+    }
