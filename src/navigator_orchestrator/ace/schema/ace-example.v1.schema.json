@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verkable.dev/schemas/ace-example.v1.schema.json",
+  "title": "verkable.ace-example/1",
+  "description": "One decided case a dataset adapter hands to the ACE runner: what the recommender saw, what it recommended, what the human decided, and the source files whose hashes prove the inputs are the recorded ones.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "inputs", "facts", "human"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"},
+    "inputs": {"type": "object", "description": "What the recommender saw. Rendered into the generator prompt."},
+    "facts": {"type": "object", "description": "Scoping attributes for playbook selection."},
+    "human": {"type": "object", "description": "The human's final answer; must carry the project's answer field."},
+    "original": {"type": ["object", "null"], "description": "The production recommender's answer, when recorded."},
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "meta": {"type": "object"}
+  }
+}

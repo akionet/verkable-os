@@ -23,7 +23,10 @@ from typing import Any
 
 from navigator_orchestrator.ace import PlaybookError, load_playbook
 from navigator_orchestrator.ace import select as ace_select
+from navigator_orchestrator.ace.config import AceConfigError
+from navigator_orchestrator.ace.ledger import LedgerError
 from navigator_orchestrator.engine.checkpoint import checkpointer_scope
+from navigator_orchestrator.engine.prompts import PromptError
 from navigator_orchestrator.sdk.check import CheckError, check_file
 from navigator_orchestrator.sdk.composition import build_deps
 from navigator_orchestrator.sdk.context import Blocked, Ctx, FileAccess
@@ -529,7 +532,35 @@ def _ace_facts(value: str) -> dict[str, Any]:
     return facts
 
 
+def _cmd_ace_eval(args: argparse.Namespace) -> int:
+    from navigator_orchestrator.ace.config import parse_ace  # noqa: PLC0415 - only for `ace eval`
+    from navigator_orchestrator.ace.runner import evaluate  # noqa: PLC0415
+
+    start = Path(args.project).expanduser() if args.project else None
+    project = load_project(start)
+    config = parse_ace(project.root, project.ace)
+    result = asyncio.run(
+        evaluate(
+            config,
+            run_id=args.run_id or None,
+            seed=args.seed,
+            reflect=not args.no_reflect,
+            limit=args.limit,
+        )
+    )
+    print(
+        json.dumps(
+            {"run_id": result.run_id, "path": str(result.path), "metrics": result.metrics},
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
 def _cmd_ace(args: argparse.Namespace) -> int:
+    if args.ace_command == "eval":
+        return _cmd_ace_eval(args)
     playbook = load_playbook(Path(args.playbook).expanduser())
     if args.ace_command == "validate":
         active = sum(1 for r in playbook.rules if r.status == "active")
@@ -689,6 +720,14 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     )
     ace_pick.add_argument("--max-rules", type=int, default=None)
     ace_pick.add_argument("--max-chars", type=int, default=None)
+    ace_eval = ace_sub.add_parser(
+        "eval", help="offline baseline: score the playbook on the holdout, reflect on train"
+    )
+    ace_eval.add_argument("--project", default="", help="project directory (default: current)")
+    ace_eval.add_argument("--run-id", default="", help="name the run (default: time + fingerprint)")
+    ace_eval.add_argument("--seed", type=int, default=None, help="override [ace] seed")
+    ace_eval.add_argument("--limit", type=int, default=None, help="use only the first N examples")
+    ace_eval.add_argument("--no-reflect", action="store_true", help="skip the evaluator on train")
 
     run = sub.add_parser("run", help="check, then run a workflow file")
     run.add_argument("file")
@@ -745,7 +784,16 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     except CheckError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    except (LoadError, ProjectError, JudgeError, SchemaContractError, PlaybookError) as exc:
+    except (
+        LoadError,
+        ProjectError,
+        JudgeError,
+        SchemaContractError,
+        PlaybookError,
+        AceConfigError,
+        LedgerError,
+        PromptError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except (Blocked, StepFailed) as exc:

@@ -98,6 +98,8 @@ class Project:
     paths: dict[str, Path] = field(default_factory=dict)
     backends: dict[str, Backend] = field(default_factory=dict)
     schemas: dict[str, SchemaRef] = field(default_factory=dict)
+    #: The raw `[ace]` table (ACE-001), interpreted by `navigator_orchestrator.ace.config`.
+    ace: dict[str, Any] | None = None
 
     def backend(self, name: str) -> Backend:
         try:
@@ -245,7 +247,17 @@ def parse_project(manifest: Path) -> Project:
         paths=paths,
         backends=_backends(data, manifest),
         schemas=_schemas(data, manifest),
+        ace=_ace(data, manifest),
     )
+
+
+def _ace(data: dict[str, Any], manifest: Path) -> dict[str, Any] | None:
+    raw = data.get("ace")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ProjectError(f"{manifest}: [ace] must be a table")
+    return raw
 
 
 def _schemas(data: dict[str, Any], manifest: Path) -> dict[str, SchemaRef]:

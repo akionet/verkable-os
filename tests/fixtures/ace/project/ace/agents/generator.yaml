@@ -1,0 +1,4 @@
+role: generator
+prompt: route-ticket@1
+temperature: 0
+output_schema: schemas/route.json

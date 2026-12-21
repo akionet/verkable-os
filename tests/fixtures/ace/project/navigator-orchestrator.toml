@@ -1,0 +1,14 @@
+# Synthetic ACE project for the ACE-001 A2 tests: a support desk that routes
+# tickets to a queue, and a human who sometimes re-routes them.
+[ace]
+task         = "ticket-routing"
+playbook     = "ace/playbook.yaml"
+adapter      = "ace/dataset.py"
+agents       = "ace/agents"
+prompts      = "ace/prompts"
+runs         = "ace/runs"
+answer_field = "queue"
+seed         = 7
+holdout      = 0.25
+model        = "fake:local"
+fakes        = "ace/fakes.json"

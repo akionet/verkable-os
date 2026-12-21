@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verkable.dev/schemas/ace-reflection.v1.schema.json",
+  "title": "verkable.ace-reflection/1",
+  "description": "The evaluator's reflection on one training example: why the generator's answer differed from the human's (or held), lessons that might be worth a rule, and how each rule shown to the generator fared.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["diagnosis", "lessons", "rule_tags"],
+  "properties": {
+    "diagnosis": {"type": "string"},
+    "lessons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "kind", "scope_hint"],
+        "properties": {
+          "text": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["prefer", "avoid", "check", "context"]},
+          "scope_hint": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "reason": {"type": "string"}
+        }
+      }
+    },
+    "rule_tags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule_id", "tag"],
+        "properties": {
+          "rule_id": {"type": "string"},
+          "tag": {"enum": ["helpful", "harmful", "neutral"]}
+        }
+      }
+    }
+  }
+}

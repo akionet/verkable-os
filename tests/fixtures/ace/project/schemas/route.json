@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "required": ["queue", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "queue": {"enum": ["billing", "technical", "sales", "on-call"]},
+    "reason": {"type": "string"}
+  }
+}

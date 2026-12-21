@@ -31,6 +31,7 @@ from navigator_orchestrator.engine.policy import Policy
         ("vertex", "google_vertexai"),
         ("bedrock", "bedrock_converse"),
         ("anthropic", "anthropic"),
+        ("xai", "xai"),
     ],
 )
 def test_prefix_maps_to_a_langchain_provider(prefix: str, langchain_provider: str) -> None:
