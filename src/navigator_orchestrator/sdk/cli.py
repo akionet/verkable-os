@@ -21,6 +21,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from navigator_orchestrator.ace import PlaybookError, load_playbook
+from navigator_orchestrator.ace import select as ace_select
 from navigator_orchestrator.engine.checkpoint import checkpointer_scope
 from navigator_orchestrator.sdk.check import CheckError, check_file
 from navigator_orchestrator.sdk.composition import build_deps
@@ -510,6 +512,42 @@ def _read_payload(path: str) -> Any:
         raise SchemaContractError(f"cannot read {target}: {exc}") from exc
 
 
+def _ace_facts(value: str) -> dict[str, Any]:
+    """Facts inline (`{"area": "billing"}`) or from a JSON/YAML file."""
+    if value.lstrip().startswith("{"):
+        try:
+            facts = json.loads(value)
+        except ValueError as exc:
+            raise PlaybookError(f"facts are not valid JSON: {exc}", "facts") from exc
+    else:
+        try:
+            facts = _read_payload(value)
+        except SchemaContractError as exc:
+            raise PlaybookError(str(exc), "facts") from exc
+    if not isinstance(facts, dict):
+        raise PlaybookError("facts must be a mapping of names to values", "facts")
+    return facts
+
+
+def _cmd_ace(args: argparse.Namespace) -> int:
+    playbook = load_playbook(Path(args.playbook).expanduser())
+    if args.ace_command == "validate":
+        active = sum(1 for r in playbook.rules if r.status == "active")
+        print(
+            f"ok: {playbook.workflow}/{playbook.task} v{playbook.version}: "
+            f"{len(playbook.scopes)} scopes, {len(playbook.rules)} rules ({active} active)"
+        )
+        return 0
+    selection = ace_select(
+        playbook,
+        _ace_facts(args.facts),
+        max_rules=args.max_rules,
+        max_chars=args.max_chars,
+    )
+    print(json.dumps(selection.as_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
 def _cmd_schema(args: argparse.Namespace) -> int:
     project = _schema_project(args)
     if args.schema_command == "sync":
@@ -640,6 +678,18 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     schema_diff.add_argument("name")
     schema_diff.add_argument("--against", required=True, metavar="FILE")
 
+    ace = sub.add_parser("ace", help="validate a context playbook and select its rules for a case")
+    ace_sub = ace.add_subparsers(dest="ace_command", required=True)
+    ace_validate = ace_sub.add_parser("validate", help="check a playbook against its contract")
+    ace_validate.add_argument("playbook")
+    ace_pick = ace_sub.add_parser("select", help="print the rules that apply to a case")
+    ace_pick.add_argument("--playbook", required=True)
+    ace_pick.add_argument(
+        "--facts", required=True, help="JSON object, or a JSON/YAML file describing the case"
+    )
+    ace_pick.add_argument("--max-rules", type=int, default=None)
+    ace_pick.add_argument("--max-chars", type=int, default=None)
+
     run = sub.add_parser("run", help="check, then run a workflow file")
     run.add_argument("file")
     run.add_argument("-v", "--verbose", action="store_true", help="show each step as it runs")
@@ -679,6 +729,10 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
             if extras:
                 raise SystemExit(f"`schema` takes no extra parameters; got {' '.join(extras)}")
             return _cmd_schema(known)
+        if known.command == "ace":
+            if extras:
+                raise SystemExit(f"`ace` takes no extra parameters; got {' '.join(extras)}")
+            return _cmd_ace(known)
         if known.command == "decide":
             if extras:
                 raise SystemExit(f"`decide` takes no parameters; got {' '.join(extras)}")
@@ -691,7 +745,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     except CheckError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    except (LoadError, ProjectError, JudgeError, SchemaContractError) as exc:
+    except (LoadError, ProjectError, JudgeError, SchemaContractError, PlaybookError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except (Blocked, StepFailed) as exc:
