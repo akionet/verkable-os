@@ -22,10 +22,19 @@ depend on the rules the prompt shows:
 
 returns the first variant whose rule ids all appear in the prompt as `[R-9]`,
 else the default. That is how a hermetic run sees a new rule change an answer.
+A variant may also say `"images": true` (or `false`): it then matches only when
+the prompt did (or did not) carry an image, so a hermetic run can prove a
+picture reached the model (ACE-001 A5).
+
+An agent whose YAML says `images: true` gets the example's verified images after
+its prompt. The runner refuses, before any call, a dataset with images whose
+generator or evaluator does not say so: a model is never silently judged without
+the picture the human saw.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -100,21 +109,51 @@ class ScriptedChatModel:
         return RunnableLambda(reply)
 
 
+def _blocks(messages: Any) -> list[Any]:
+    items = messages if isinstance(messages, list | tuple) else [messages]
+    out: list[Any] = []
+    for message in items:
+        content = getattr(message, "content", message)
+        out.extend(content if isinstance(content, list) else [content])
+    return out
+
+
 def _prompt_text(messages: Any) -> str:
-    if isinstance(messages, list | tuple):
-        return "\n".join(str(getattr(m, "content", m)) for m in messages)
-    return str(getattr(messages, "content", messages))
+    return "\n".join(
+        str(b.get("text", "")) if isinstance(b, dict) else str(b)
+        for b in _blocks(messages)
+        if not (isinstance(b, dict) and b.get("type") != "text")
+    )
+
+
+def has_images(messages: Any) -> bool:
+    return any(isinstance(b, dict) and b.get("type") == "image" for b in _blocks(messages))
 
 
 def resolve_scripted(answer: Any, messages: Any) -> Any:
-    """Pick a recorded answer, honouring `$variants` keyed by the rules shown."""
+    """Pick a recorded answer, honouring `$variants` keyed by rules shown and images sent."""
     if not (isinstance(answer, dict) and "$default" in answer):
         return answer
     text = _prompt_text(messages)
+    pictured = has_images(messages)
     for variant in answer.get("$variants", []):
-        if all(f"[{rule_id}]" in text for rule_id in variant["shown"]):
-            return variant["answer"]
+        if not all(f"[{rule_id}]" in text for rule_id in variant.get("shown", [])):
+            continue
+        if "images" in variant and variant["images"] != pictured:
+            continue
+        return variant["answer"]
     return answer["$default"]
+
+
+def _image_bytes(example: Example) -> list[tuple[str, bytes]]:
+    """The verified images, re-checked as read: a file swapped since collection fails."""
+    out = []
+    for image in example.images:
+        data = image.path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != image.sha256:
+            raise AgentError(f"image {image.path.name} changed after it was verified")
+        out.append((image.media_type, data))
+    return out
 
 
 def load_fakes(config: AceConfig) -> Mapping[str, Mapping[str, Any]]:
@@ -170,8 +209,9 @@ class Agents:
         client = self.factory(role, agent, example)
         access = ModelAccess(Deps(llm=client), output_schema=dict(schema or {}))
         rendered = self.prompts.load(agent.prompt).render(**values)
+        images = _image_bytes(example) if agent.images else []
         try:
-            answer = await access.ask(rendered, temperature=agent.temperature)
+            answer = await access.ask(rendered, temperature=agent.temperature, images=images)
         except Exception as exc:  # any provider or parse failure is this example's outcome
             raise AgentError(f"{role}: {type(exc).__name__}: {exc}") from exc
         if hasattr(answer, "model_dump"):

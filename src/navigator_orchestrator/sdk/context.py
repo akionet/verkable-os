@@ -7,6 +7,7 @@ reach for, and no import that yields one.
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -115,7 +116,13 @@ class ModelAccess:
         rendered = self.deps.prompts.load(prompt_ref).render(**values)
         return await self.ask(rendered)
 
-    async def ask(self, text: str, *, temperature: float | None = None) -> Any:
+    async def ask(
+        self,
+        text: str,
+        *,
+        temperature: float | None = None,
+        images: Sequence[tuple[str, bytes]] = (),
+    ) -> Any:
         """Send raw text. Useful for a default that has no prompt of its own.
 
         `temperature` overrides the policy's for this call only. It exists for
@@ -127,15 +134,32 @@ class ModelAccess:
 
         `bind` is LangChain's per-call parameter override, so this works for
         every provider rather than only the one it was tested against.
+
+        `images` are `(media_type, bytes)` pairs sent after the text as
+        LangChain's standard image content blocks, which each provider adapter
+        translates (ACE-001 A5). Only pass them to a model that accepts images.
         """
         client = (
             self.deps.llm if temperature is None else self.deps.llm.bind(temperature=temperature)
         )
+        message = human_message(text, images)
         if self.output_schema is not None:
             structured = client.with_structured_output(self.output_schema)
-            return await structured.ainvoke([HumanMessage(content=text)])
-        message = await client.ainvoke([HumanMessage(content=text)])
-        return text_of(message)
+            return await structured.ainvoke([message])
+        reply = await client.ainvoke([message])
+        return text_of(reply)
+
+
+def human_message(text: str, images: Sequence[tuple[str, bytes]] = ()) -> HumanMessage:
+    """Plain text, or text followed by standard base64 image blocks."""
+    if not images:
+        return HumanMessage(content=text)
+    blocks: list[str | dict[str, Any]] = [{"type": "text", "text": text}]
+    blocks += [
+        {"type": "image", "base64": base64.b64encode(data).decode("ascii"), "mime_type": media}
+        for media, data in images
+    ]
+    return HumanMessage(content=blocks)
 
 
 @dataclass(slots=True)

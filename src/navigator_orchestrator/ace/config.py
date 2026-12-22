@@ -60,6 +60,8 @@ class AgentConfig:
     temperature: float | None = None
     output_schema: Mapping[str, Any] | None = None
     output_schema_path: Path | None = None
+    #: The model accepts pictures; examples' images are attached to its prompt (A5).
+    images: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,15 +197,24 @@ def _fields(config: AceConfig) -> dict[str, Any]:
     return {name: getattr(config, name) for name in AceConfig.__slots__}
 
 
+def _images_flag(data: Mapping[str, Any], path: Path, role: str) -> bool:
+    images = data.get("images", False)
+    if not isinstance(images, bool):
+        raise AceConfigError(f"{path}: images must be true or false")
+    if images and role == "curator":
+        raise AceConfigError(f"{path}: the curator never sees examples, so it takes no images")
+    return images
+
+
 def load_agent(root: Path, path: Path, role: str) -> AgentConfig:
-    """One agent's YAML: model, temperature, prompt ref and output schema."""
+    """One agent's YAML: model, temperature, prompt ref, output schema and images."""
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
     except (OSError, yaml.YAMLError) as exc:
         raise AceConfigError(f"cannot read the {role} agent at {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise AceConfigError(f"{path}: an agent config is a mapping")
-    unknown = set(data) - {"role", "model", "temperature", "prompt", "output_schema"}
+    unknown = set(data) - {"role", "model", "temperature", "prompt", "output_schema", "images"}
     if unknown:
         raise AceConfigError(f"{path}: unknown keys {sorted(unknown)}")
     if data.get("role", role) != role:
@@ -214,6 +225,7 @@ def load_agent(root: Path, path: Path, role: str) -> AgentConfig:
     temperature = data.get("temperature")
     if temperature is not None and not isinstance(temperature, int | float):
         raise AceConfigError(f"{path}: temperature must be a number")
+    images = _images_flag(data, path, role)
 
     schema_path: Path | None = None
     schema: Mapping[str, Any] | None = None
@@ -238,6 +250,7 @@ def load_agent(root: Path, path: Path, role: str) -> AgentConfig:
         temperature=float(temperature) if temperature is not None else None,
         output_schema=schema,
         output_schema_path=schema_path,
+        images=images,
     )
 
 
