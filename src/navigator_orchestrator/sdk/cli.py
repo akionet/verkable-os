@@ -539,13 +539,32 @@ def _ace_model(config: Any, model: str) -> Any:
     return with_model(config, model) if model else config
 
 
+def _ace_test_set(value: str) -> tuple[str, ...] | None:
+    if not value:
+        return None
+    from navigator_orchestrator.ace.split import TestSetError, read_test_set  # noqa: PLC0415
+
+    path = Path(value).expanduser()
+    if not path.is_file():
+        raise AceConfigError(f"--test-set: no such file {path}")
+    try:
+        return read_test_set(path)
+    except (TestSetError, ValueError) as exc:
+        raise AceConfigError(f"--test-set: {exc}") from exc
+
+
 def _cmd_ace_eval(args: argparse.Namespace) -> int:
-    from navigator_orchestrator.ace.config import parse_ace  # noqa: PLC0415 - only for `ace eval`
+    from navigator_orchestrator.ace.config import (  # noqa: PLC0415 - only for `ace eval`
+        parse_ace,
+        with_playbook,
+    )
     from navigator_orchestrator.ace.runner import evaluate  # noqa: PLC0415
 
     start = Path(args.project).expanduser() if args.project else None
     project = load_project(start)
     config = _ace_model(parse_ace(project.root, project.ace), args.model)
+    if args.playbook:
+        config = with_playbook(config, Path(args.playbook).expanduser())
     result = asyncio.run(
         evaluate(
             config,
@@ -553,6 +572,7 @@ def _cmd_ace_eval(args: argparse.Namespace) -> int:
             seed=args.seed,
             reflect=not args.no_reflect,
             limit=args.limit,
+            test_set=_ace_test_set(args.test_set),
         )
     )
     print(
@@ -580,6 +600,7 @@ def _cmd_ace_train(args: argparse.Namespace) -> int:
             epochs=args.epochs,
             batch_size=args.batch_size,
             limit=args.limit,
+            test_set=_ace_test_set(args.test_set),
         )
     )
     metrics = result.metrics
@@ -788,6 +809,18 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     ace_eval.add_argument("--limit", type=int, default=None, help="use only the first N examples")
     ace_eval.add_argument("--no-reflect", action="store_true", help="skip the evaluator on train")
     ace_eval.add_argument("--model", default="", help="run every agent on this model (live smoke)")
+    ace_eval.add_argument(
+        "--test-set",
+        default="",
+        metavar="FILE",
+        help="score only these example ids (one per line, or a JSON list): a fixed test set",
+    )
+    ace_eval.add_argument(
+        "--playbook",
+        default="",
+        metavar="FILE",
+        help="score this playbook instead of the project's",
+    )
     ace_train = ace_sub.add_parser(
         "train", help="offline training: curate a candidate playbook and check it on the holdout"
     )
@@ -798,6 +831,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911,PLR0912,PLR
     ace_train.add_argument("--batch-size", type=int, default=None, help="override [ace] batch_size")
     ace_train.add_argument("--limit", type=int, default=None, help="use only the first N examples")
     ace_train.add_argument("--model", default="", help="run every agent on this model (live smoke)")
+    ace_train.add_argument(
+        "--test-set",
+        default="",
+        metavar="FILE",
+        help="hold out exactly these example ids: never trained on, and the promotion check's set",
+    )
     ace_promote = ace_sub.add_parser(
         "promote",
         help="check a training run's candidate before a promotion PR (never writes a playbook)",

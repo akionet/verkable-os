@@ -42,7 +42,14 @@ from navigator_orchestrator.ace.ledger import dump, jsonl, write_run
 from navigator_orchestrator.ace.playbook import Playbook, load_playbook, parse_playbook
 from navigator_orchestrator.ace.promote import check, compare_scopes, holdout_scores, render_diff
 from navigator_orchestrator.ace.selection import select
-from navigator_orchestrator.ace.split import Split, agrees, split, stratum
+from navigator_orchestrator.ace.split import (
+    Split,
+    TestSetError,
+    agrees,
+    fixed_split,
+    split,
+    stratum,
+)
 from navigator_orchestrator.engine.prompts import PromptRegistry
 
 Clock = Callable[[], datetime]
@@ -164,6 +171,7 @@ class _Prepared:
     prompts: PromptRegistry
     agents: Agents
     seed: int
+    test_set: tuple[str, ...] | None = None
 
 
 def _prepare(
@@ -173,13 +181,24 @@ def _prepare(
     limit: int | None,
     factory: ClientFactory | None,
     roles: Sequence[str],
+    test_set: Sequence[str] | None = None,
 ) -> _Prepared:
     playbook = load_playbook(config.playbook)
     dataset: Dataset = collect(load_adapter(config)(config.root), config.root, config.answer_field)
     examples = dataset.examples[:limit] if limit else dataset.examples
     _require_image_agents(config, examples, roles)
     use_seed = config.seed if seed is None else seed
-    parts = split(examples, seed=use_seed, holdout=config.holdout, answer_field=config.answer_field)
+    if test_set is not None:
+        if limit:
+            raise AceConfigError("--limit can't be combined with a test set: it would cut it")
+        try:
+            parts = fixed_split(dataset, examples, test_set)
+        except TestSetError as exc:
+            raise AceConfigError(str(exc)) from exc
+    else:
+        parts = split(
+            examples, seed=use_seed, holdout=config.holdout, answer_field=config.answer_field
+        )
     prompts = PromptRegistry.from_dir(config.prompts_dir)
     prompts.validate_all(agent.prompt for role, agent in config.agents.items() if role in roles)
     return _Prepared(
@@ -191,6 +210,7 @@ def _prepare(
         prompts=prompts,
         agents=Agents(config, prompts, factory or default_factory(config)),
         seed=use_seed,
+        test_set=tuple(sorted(test_set)) if test_set is not None else None,
     )
 
 
@@ -285,6 +305,7 @@ def _manifest(
         },
         "seed": prep.seed,
         "holdout": config.holdout,
+        **({"test_set": _test_set_record(prep)} if prep.test_set is not None else {}),
         "answer_field": config.answer_field,
         "agents": agents,
         "dataset": {
@@ -297,6 +318,24 @@ def _manifest(
     }
 
 
+def _test_set_record(prep: _Prepared) -> dict[str, Any]:
+    ids = prep.test_set or ()
+    return {"n": len(ids), "sha256": sha256_text("\n".join(ids) + "\n")}
+
+
+def _answers(rows: Sequence[Mapping[str, Any]], field: str) -> dict[str, dict[str, int]]:
+    """On the test set: how often each human answer met each generator answer."""
+    table: dict[str, dict[str, int]] = {}
+    for row in rows:
+        if row["split"] != "holdout":
+            continue
+        human = str(row["human"])
+        got = "error" if "error" in row else str((row.get("output") or {}).get(field))
+        cell = table.setdefault(human, {})
+        cell[got] = cell.get(got, 0) + 1
+    return {h: dict(sorted(c.items())) for h, c in sorted(table.items())}
+
+
 async def evaluate(
     config: AceConfig,
     *,
@@ -304,15 +343,25 @@ async def evaluate(
     seed: int | None = None,
     reflect: bool = True,
     limit: int | None = None,
+    test_set: Sequence[str] | None = None,
     factory: ClientFactory | None = None,
     clock: Clock | None = None,
 ) -> RunResult:
-    """Run the baseline evaluation and write one immutable run directory."""
+    """Run the baseline evaluation and write one immutable run directory.
+
+    With `test_set`, only those examples are run and scored (ACE-001 A6): the
+    measurement for comparing playbooks. Train examples are listed in
+    dataset.json but not run, and metrics gain `test.answers`.
+    """
     now = (clock or (lambda: datetime.now(UTC)))()
-    prep = _prepare(config, seed=seed, limit=limit, factory=factory, roles=EVAL_ROLES)
+    prep = _prepare(
+        config, seed=seed, limit=limit, factory=factory, roles=EVAL_ROLES, test_set=test_set
+    )
     rows: list[dict[str, Any]] = []
     for example in prep.examples:
         side = prep.parts.side(example.id)
+        if prep.test_set is not None and side == "train":
+            continue
         rows.append(
             await _row(
                 prep.agents,
@@ -327,6 +376,8 @@ async def evaluate(
 
     dataset_doc = _dataset_doc(prep, config.answer_field)
     metrics = _metrics(rows, prep.playbook)
+    if prep.test_set is not None:
+        metrics["test"] = {**_test_set_record(prep), "answers": _answers(rows, config.answer_field)}
     files = {
         "dataset.json": dump(dataset_doc),
         "trace.jsonl": jsonl(rows),
@@ -342,6 +393,7 @@ async def evaluate(
             "playbook": sha256_text(prep.playbook_text),
             "agents": agent_records,
             "reflect": reflect,
+            **({"test_set": prep.test_set} if prep.test_set is not None else {}),
         }
     )
     rid = run_id or _run_id(now, fingerprint)
@@ -438,10 +490,15 @@ async def train(
     epochs: int | None = None,
     batch_size: int | None = None,
     limit: int | None = None,
+    test_set: Sequence[str] | None = None,
     factory: ClientFactory | None = None,
     clock: Clock | None = None,
 ) -> TrainResult:
-    """Train a candidate playbook offline and write one immutable run directory."""
+    """Train a candidate playbook offline and write one immutable run directory.
+
+    With `test_set`, the holdout is exactly those examples (ACE-001 A6), so they
+    are never trained on and the promotion check is scored on them.
+    """
     if "curator" not in config.agents:
         raise AceConfigError(
             f"ace train needs a curator agent: add {config.rel(config.agents_dir)}/curator.yaml"
@@ -450,7 +507,9 @@ async def train(
         if value is not None and value < 1:
             raise AceConfigError(f"{name} must be at least 1, got {value}")
     now = (clock or (lambda: datetime.now(UTC)))()
-    prep = _prepare(config, seed=seed, limit=limit, factory=factory, roles=TRAIN_ROLES)
+    prep = _prepare(
+        config, seed=seed, limit=limit, factory=factory, roles=TRAIN_ROLES, test_set=test_set
+    )
     field = config.answer_field
     use_epochs = config.epochs if epochs is None else epochs
     use_batch = config.batch_size if batch_size is None else batch_size
