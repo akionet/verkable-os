@@ -84,6 +84,7 @@ markers = [
     "ACE-001-A3-02: the curator only changes the playbook through delta operations that cite evidence",
     "ACE-001-A4-01: deleting the reference workflow directory leaves every engine test green",
     "ACE-001-A5-01: an example with an image reaches the generator with that image, the ledger records its hash, and a tampered image excludes the example",
+    "ACE-001-A6-01: a fixed test set is the whole holdout, never trained on; evaluations of two playbooks on it run only those examples and record the same hash",
 
     "live: hits a real model provider; skipped unless LIVE_LLM=true",
     # Traceability tags (SPEC-AIP-002 §2). Registered so `-m` selection works

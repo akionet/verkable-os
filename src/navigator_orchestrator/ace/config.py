@@ -189,6 +189,13 @@ def with_model(config: AceConfig, model: str) -> AceConfig:
     return AceConfig(**{**_fields(config), "model": model, "agents": agents})
 
 
+def with_playbook(config: AceConfig, playbook: Path) -> AceConfig:
+    """Score another playbook (say, a candidate from a training run) with this project."""
+    if not playbook.is_file():
+        raise AceConfigError(f"--playbook: no such file {playbook}")
+    return AceConfig(**{**_fields(config), "playbook": playbook.resolve()})
+
+
 def _agent_fields(agent: AgentConfig) -> dict[str, Any]:
     return {name: getattr(agent, name) for name in AgentConfig.__slots__}
 

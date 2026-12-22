@@ -250,3 +250,28 @@ prompts, models and inputs.
 - **Facts, not text.** Scopes should match on facts your adapter extracts
   deterministically. Then which rules apply to a case is explainable, and stable
   across prompt edits.
+
+## Comparing playbooks on a fixed test set
+
+A random holdout moves with the data and the seed, so two runs aren't scored on the
+same examples. To compare playbooks (say, ones trained on different subsets of the
+data), or to re-check one after a model changes, name the test examples in advance:
+
+```bash
+# test-set.txt: one example id per line (# starts a comment), or a JSON list
+navigator-orchestrator ace train --test-set test-set.txt          # never trained on
+navigator-orchestrator ace eval  --test-set test-set.txt          # the current playbook
+navigator-orchestrator ace eval  --test-set test-set.txt --playbook runs/<id>/playbook.candidate.yaml
+```
+
+- The test set is the whole holdout. `ace train` never shows those examples to the
+  evaluator or the curator, and the promotion check is scored on them.
+- `ace eval --test-set` runs only those examples. `metrics.json` gains `test`: its size,
+  the sha256 of its sorted ids, and `answers`, a table of each human answer against
+  each generator answer, for scoring where some mistakes cost more than others.
+- A listed id that is missing from the dataset, or excluded (a tampered source, say),
+  stops the run before any model call, naming each one. A test set never shrinks
+  silently, because a smaller test set is a different test. `--limit` can't be combined
+  with it, for the same reason.
+- Keep the list under version control, and keep its examples out of every other
+  training run.

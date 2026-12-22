@@ -24,6 +24,13 @@
     },
     "seed": {"type": "integer"},
     "holdout": {"type": "number", "minimum": 0, "maximum": 1},
+    "test_set": {
+      "description": "A fixed test set replaced the random holdout (ACE-001 A6): its size and the sha256 of its sorted ids, one per line.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "sha256"],
+      "properties": {"n": {"type": "integer", "minimum": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+    },
     "answer_field": {"type": "string"},
     "agents": {
       "type": "object",
