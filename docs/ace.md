@@ -95,6 +95,38 @@ change these:
 
 For hermetic tests, add `ace/fakes.json` and pin a golden run (see "Testing" below).
 
+### When the human judged a picture
+
+If the human decided by looking at something (a product photo, a screenshot, a
+scan), the model should see it too. Add `images` to each example, verified like
+`sources`:
+
+```python
+yield {
+    "id": "case-12",
+    "inputs": {...},
+    ...
+    "images": [{"path": "data/photos/case-12.jpg", "sha256": "<as recorded>"}],
+}
+```
+
+and say `images: true` in `generator.yaml` and `evaluator.yaml`, for models that
+accept images. The pictures are sent after the prompt as LangChain's standard image
+blocks, which each provider adapter translates.
+
+- JPEG, PNG, WebP and GIF, by file extension. Any other type, a missing file or a
+  changed hash excludes the example, which is listed.
+- If any example has images and the generator or evaluator doesn't say
+  `images: true`, the run stops before its first call. A model is never judged
+  without the picture the human saw.
+- An image is re-hashed when it is read, so a file swapped mid-run fails that
+  example.
+- The ledger records each image's sha256 (`images_sha256`), never its bytes or
+  path. Text-only projects' ledgers are unchanged.
+- The curator never sees examples, so it takes no images.
+- In `fakes.json`, a variant can say `"images": true` to answer only when a
+  picture arrived, which is how a hermetic test proves it reached the model.
+
 ## Commands
 
 ```bash

@@ -124,6 +124,7 @@ async def _row(
         "split": side,
         "stratum": stratum(example, field),
         "inputs_sha256": example.inputs_sha256,
+        **({"images_sha256": example.images_sha256} if example.images else {}),
         "scopes": list(chosen.scopes),
         "rules": [r.id for r in chosen.rules],
         "human": example.human[field],
@@ -176,6 +177,7 @@ def _prepare(
     playbook = load_playbook(config.playbook)
     dataset: Dataset = collect(load_adapter(config)(config.root), config.root, config.answer_field)
     examples = dataset.examples[:limit] if limit else dataset.examples
+    _require_image_agents(config, examples, roles)
     use_seed = config.seed if seed is None else seed
     parts = split(examples, seed=use_seed, holdout=config.holdout, answer_field=config.answer_field)
     prompts = PromptRegistry.from_dir(config.prompts_dir)
@@ -192,12 +194,29 @@ def _prepare(
     )
 
 
+def _require_image_agents(
+    config: AceConfig, examples: Sequence[Example], roles: Sequence[str]
+) -> None:
+    """Refuse, before any call, to judge pictured examples with a model that won't see them."""
+    pictured = sum(1 for e in examples if e.images)
+    if not pictured:
+        return
+    blind = [r for r in ("generator", "evaluator") if r in roles and not config.agents[r].images]
+    if blind:
+        raise AceConfigError(
+            f"{pictured} example(s) carry images, but the {' and '.join(blind)} agent(s) do not "
+            "say `images: true`. Set it on each, for a model that accepts images; a model is "
+            "never judged without the picture the human saw."
+        )
+
+
 def _dataset_doc(prep: _Prepared, field: str) -> dict[str, Any]:
     return {
         "examples": [
             {
                 "id": e.id,
                 "inputs_sha256": e.inputs_sha256,
+                **({"images_sha256": e.images_sha256} if e.images else {}),
                 "split": prep.parts.side(e.id),
                 "stratum": stratum(e, field),
             }
